@@ -1,0 +1,6 @@
+/upstream/
+/dist/
+*.obj
+*.pdb
+*.sys
+*.cat
