@@ -1,0 +1,1 @@
+(e,t,i)=>{"use strict";i.r(t),i.d(t,{default:()=>a});var n=i(8081),o=i.n(n),s=i(23645),r=i.n(s)()(o());r.push([e.id,"\n#error-title[data-v-9ba71ad8] {\n  /* color: rgb(231, 73, 73); */\n  font-size: 1.1em;\n}\n.error-hint[data-v-9ba71ad8] {\n}\n",""]);const a=r}
