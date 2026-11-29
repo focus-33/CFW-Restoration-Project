@@ -1,0 +1,5 @@
+repository=https://github.com/eycorsican/go-tun2socks.git
+release=v1.16.11
+commit=0ced89adec90debc056b38fe9a0bf51f4ae5cc38
+go_version=1.13.4
+license=MIT
