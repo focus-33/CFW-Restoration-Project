@@ -29,3 +29,10 @@ The script stops on the first failed verification or packaging command. It does 
 ## What a successful build means
 
 A successful build means the recovered production payload has been repacked into ASAR, the Electron runtime has been assembled, required native addon files are present, and a portable ZIP has passed structural checks. It does not yet prove all application functions work on a clean Windows 7 machine. The missing `preload.js` discrepancy is reported rather than hidden with an invented placeholder.
+
+### setup-node cache configuration
+
+The workflow intentionally omits the `cache` input for `actions/setup-node@v4`.
+Do not set `cache: false`: the action accepts package-manager names such as `npm`,
+`yarn`, or `pnpm`, not a Boolean false value. Omitting the input disables
+package-manager caching and avoids the `Caching for 'false' is not supported` failure.
