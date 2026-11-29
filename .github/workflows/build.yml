@@ -58,6 +58,10 @@ jobs:
           $required = @(
             'Clash for Windows.exe',
             'resources\app.asar',
+            'resources\static\files\win\x64\clash-win64.exe',
+            'resources\static\files\win\x64\go-tun2socks.exe',
+            'resources\static\files\win\x64\wintun.dll',
+            'resources\static\files\default\Country.mmdb',
             'resources\app.asar.unpacked\node_modules\@fndroid\network-interface\build\Release\win-x64.node',
             'build-manifest.json'
           )
@@ -77,7 +81,7 @@ jobs:
           $archive = [System.IO.Compression.ZipFile]::OpenRead($zip)
           try {
             $names = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
-            foreach ($required in @('Clash for Windows.exe', 'resources/app.asar', 'resources/app.asar.unpacked/node_modules/@fndroid/network-interface/build/Release/win-x64.node', 'build-manifest.json')) {
+            foreach ($required in @('Clash for Windows.exe', 'resources/app.asar', 'resources/static/files/win/x64/clash-win64.exe', 'resources/static/files/win/x64/go-tun2socks.exe', 'resources/static/files/win/x64/wintun.dll', 'resources/static/files/default/Country.mmdb', 'resources/app.asar.unpacked/node_modules/@fndroid/network-interface/build/Release/win-x64.node', 'build-manifest.json')) {
               if ($names -notcontains $required) { throw "ZIP missing required entry: $required" }
             }
             Write-Host "ZIP entries verified: $($names.Count)"
