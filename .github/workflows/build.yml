@@ -30,9 +30,11 @@ jobs:
 
       - name: Restore complete production npm dependency tree
         shell: pwsh
+        working-directory: recovered/app-runtime
         run: |
           $ErrorActionPreference = 'Stop'
-          npm install --prefix recovered/app-runtime --omit=dev --ignore-scripts --no-audit --no-fund --package-lock=false
+          if (!(Test-Path -LiteralPath 'package.json' -PathType Leaf)) { throw 'Runtime package.json is missing from the configured working directory.' }
+          npm install --omit=dev --ignore-scripts --no-audit --no-fund --package-lock=false
           if ($LASTEXITCODE -ne 0) { throw 'Production dependency installation failed.' }
 
       - name: Verify recovered runtime dependency and native ABI layout
