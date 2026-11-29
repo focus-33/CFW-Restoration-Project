@@ -1,0 +1,1 @@
+(e,t,i)=>{"use strict";i.r(t),i.d(t,{default:()=>a});var n=i(8081),o=i.n(n),s=i(23645),r=i.n(s)()(o());r.push([e.id,".wrapper[data-v-68cbbc92]{height:100vh;width:100vw;overflow:hidden}",""]);const a=r}
