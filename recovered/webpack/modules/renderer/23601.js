@@ -1,0 +1,1 @@
+(e,t,i)=>{"use strict";i.r(t),i.d(t,{default:()=>a});var n=i(8081),o=i.n(n),s=i(23645),r=i.n(s)()(o());r.push([e.id,"\n.hint[data-v-4f5120b9] {\n  font-size: 0.8em;\n  color: #000;\n  letter-spacing: 1px;\n  text-align: left;\n}\n.bold-icon[data-v-4f5120b9] {\n  font-size: 0.75em;\n  letter-spacing: 1px;\n  padding: 0 1px;\n  /* font-weight: bolder; */\n}\n",""]);const a=r}

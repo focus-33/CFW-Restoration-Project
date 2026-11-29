@@ -1,0 +1,1 @@
+(e,t,i)=>{"use strict";i.d(t,{P$:()=>s,TN:()=>o,go:()=>n});const n={RESOURCES:"ResourceURLs",DOWNLOAD_URL:"DownloadURL",FILES:"Files",TEXT:i(81170).vW.text,TERMINALS:"Terminals"};class o{constructor(e){this.data=e}update(){}getData(){return this.data}}const s={CurrentDragAndDropData:void 0}}
