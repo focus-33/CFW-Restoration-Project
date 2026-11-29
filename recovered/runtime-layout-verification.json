@@ -1,0 +1,16 @@
+{
+  "application": "clash_win",
+  "version": "0.20.39",
+  "main": "dist/electron/main.js",
+  "directDependencyCount": 37,
+  "nativeAddons": [
+    "win-x64.node",
+    "win-ia32.node",
+    "mac-x64.node",
+    "mac-arm64.node"
+  ],
+  "preloadReferenced": true,
+  "preloadPresent": false,
+  "mainSha256": "095866aff90aa0e85540c66096e235079e00e9d6da38bc9c3cad67fe77a8adb1",
+  "rendererSha256": "f36796738cd7ec42b703c65be71dc6aa0bdfb7bae916d3c57ec4975d6e685431"
+}

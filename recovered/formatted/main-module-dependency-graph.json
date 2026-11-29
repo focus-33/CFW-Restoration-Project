@@ -1,0 +1,166 @@
+{
+  "entryModuleIds": [
+    "17",
+    "38",
+    "113",
+    "147",
+    "298",
+    "319",
+    "354",
+    "713",
+    "757",
+    "793",
+    "926",
+    "948"
+  ],
+  "reachableModuleIds": [
+    "17",
+    "38",
+    "113",
+    "147",
+    "206",
+    "228",
+    "298",
+    "319",
+    "354",
+    "379",
+    "521",
+    "646",
+    "666",
+    "713",
+    "757",
+    "793",
+    "858",
+    "860",
+    "884",
+    "926",
+    "948"
+  ],
+  "externalRequires": [
+    "@fndroid/network-interface",
+    "@vue/reactivity",
+    "axios",
+    "electron",
+    "electron-window-bounds",
+    "fix-path",
+    "fs",
+    "lodash",
+    "path"
+  ],
+  "modules": {
+    "17": {
+      "moduleCalls": [],
+      "externalRequires": [
+        "path"
+      ]
+    },
+    "38": {
+      "moduleCalls": [
+        "379",
+        "521",
+        "858",
+        "884"
+      ],
+      "externalRequires": []
+    },
+    "113": {
+      "moduleCalls": [],
+      "externalRequires": [
+        "electron-window-bounds"
+      ]
+    },
+    "147": {
+      "moduleCalls": [],
+      "externalRequires": [
+        "fs"
+      ]
+    },
+    "206": {
+      "moduleCalls": [],
+      "externalRequires": []
+    },
+    "228": {
+      "moduleCalls": [],
+      "externalRequires": []
+    },
+    "298": {
+      "moduleCalls": [],
+      "externalRequires": [
+        "electron"
+      ]
+    },
+    "319": {
+      "moduleCalls": [
+        "206",
+        "379",
+        "646",
+        "860"
+      ],
+      "externalRequires": []
+    },
+    "354": {
+      "moduleCalls": [],
+      "externalRequires": [
+        "@fndroid/network-interface"
+      ]
+    },
+    "379": {
+      "moduleCalls": [
+        "228"
+      ],
+      "externalRequires": []
+    },
+    "521": {
+      "moduleCalls": [],
+      "externalRequires": []
+    },
+    "646": {
+      "moduleCalls": [
+        "228"
+      ],
+      "externalRequires": []
+    },
+    "666": {
+      "moduleCalls": [],
+      "externalRequires": []
+    },
+    "713": {
+      "moduleCalls": [],
+      "externalRequires": []
+    },
+    "757": {
+      "moduleCalls": [
+        "666"
+      ],
+      "externalRequires": []
+    },
+    "793": {
+      "moduleCalls": [],
+      "externalRequires": [
+        "lodash"
+      ]
+    },
+    "858": {
+      "moduleCalls": [],
+      "externalRequires": []
+    },
+    "860": {
+      "moduleCalls": [],
+      "externalRequires": []
+    },
+    "884": {
+      "moduleCalls": [],
+      "externalRequires": []
+    },
+    "926": {
+      "moduleCalls": [],
+      "externalRequires": []
+    },
+    "948": {
+      "moduleCalls": [],
+      "externalRequires": [
+        "fix-path"
+      ]
+    }
+  }
+}
