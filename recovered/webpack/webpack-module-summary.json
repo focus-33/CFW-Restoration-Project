@@ -1,0 +1,16 @@
+[
+  {
+    "file": "main.js",
+    "modules": 21,
+    "largestObjectProperties": 21,
+    "output": "/mnt/data/work/CFW-0.20.39-recovery/modules/main",
+    "bytes": 9462
+  },
+  {
+    "file": "renderer.js",
+    "modules": 643,
+    "largestObjectProperties": 643,
+    "output": "/mnt/data/work/CFW-0.20.39-recovery/modules/renderer",
+    "bytes": 3388856
+  }
+]
