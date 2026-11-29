@@ -6,7 +6,13 @@ foreach ($entry in $manifest) {
     $path = Join-Path $root $entry.path
     if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing recovered bundle: $($entry.path)" }
     $actual = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($actual -ne $entry.sha256) { throw "SHA-256 mismatch: $($entry.path); expected $($entry.sha256), got $actual" }
+    if ($actual -ne $entry.sha256) {
+        $item = Get-Item -LiteralPath $path
+        $bytes = [System.IO.File]::ReadAllBytes($path)
+        $crlf = ([regex]::Matches([System.Text.Encoding]::ASCII.GetString($bytes), "`r`n")).Count
+        $lf = ([regex]::Matches([System.Text.Encoding]::ASCII.GetString($bytes), "(?<!`r)`n")).Count
+        throw "SHA-256 mismatch: $($entry.path); expected $($entry.sha256), got $actual; bytes=$($item.Length); CRLF=$crlf; LF=$lf. Check Git checkout filters, line-ending conversion, and whether the committed file matches the supplied reconstruction archive."
+    }
     Write-Host "OK $($entry.path) $actual"
 }
 $moduleRoot = Join-Path $root 'recovered\webpack\modules'
