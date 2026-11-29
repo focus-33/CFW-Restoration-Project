@@ -1,0 +1,89 @@
+name: Build CFW 0.20.39 Windows x64
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-x64:
+    name: Build portable Electron application (Windows x64)
+    runs-on: windows-2022
+    steps:
+      - name: Checkout reconstruction workspace
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20.19.5'
+          cache: false
+
+      - name: Install pinned Electron build tools and runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npm install --prefix .build-tools --no-save --no-package-lock --no-audit --no-fund electron@22.3.24 @electron/asar@3.2.10
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Electron/ASAR installation failed.' }
+
+      - name: Verify recovered runtime dependency and native ABI layout
+        run: node scripts/verify-runtime-layout.mjs
+
+      - name: Verify recovered production bundles and module inventory
+        shell: pwsh
+        run: .\scripts\verify-recovered-bundles.ps1
+
+      - name: Verify Main/Renderer IPC channel contract
+        run: node scripts/verify-electron-ipc.mjs
+
+      - name: Repack production application ASAR
+        shell: pwsh
+        run: .\scripts\repack-app-asar.ps1
+
+      - name: Assemble complete portable Electron application directory
+        shell: pwsh
+        run: .\scripts\package-electron-app.ps1
+
+      - name: Verify portable application structure
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = Join-Path $PWD 'dist\Clash for Windows'
+          $required = @(
+            'Clash for Windows.exe',
+            'resources\app.asar',
+            'resources\app.asar.unpacked\node_modules\@fndroid\network-interface\build\Release\win-x64.node',
+            'build-manifest.json'
+          )
+          foreach ($item in $required) {
+            if (!(Test-Path -LiteralPath (Join-Path $app $item) -PathType Leaf)) { throw "Portable package is missing: $item" }
+          }
+          Get-Item (Join-Path $app 'Clash for Windows.exe') | Select-Object Name,Length
+          Get-FileHash (Join-Path $app 'Clash for Windows.exe') -Algorithm SHA256 | Format-List
+
+      - name: Verify portable ZIP contents
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $PWD 'dist\cfw-0.20.39-windows-x64-portable.zip'
+          if (!(Test-Path -LiteralPath $zip -PathType Leaf)) { throw 'Portable ZIP is missing.' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($zip)
+          try {
+            $names = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
+            foreach ($required in @('Clash for Windows.exe', 'resources/app.asar', 'resources/app.asar.unpacked/node_modules/@fndroid/network-interface/build/Release/win-x64.node', 'build-manifest.json')) {
+              if ($names -notcontains $required) { throw "ZIP missing required entry: $required" }
+            }
+            Write-Host "ZIP entries verified: $($names.Count)"
+          } finally { $archive.Dispose() }
+
+      - name: Upload Windows x64 portable application
+        uses: actions/upload-artifact@v4
+        with:
+          name: cfw-0.20.39-windows-x64-portable
+          path: dist/cfw-0.20.39-windows-x64-portable.zip
+          if-no-files-found: error
+          retention-days: 30
