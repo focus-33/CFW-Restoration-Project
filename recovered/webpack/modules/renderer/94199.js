@@ -1,0 +1,1 @@
+(e,t,i)=>{"use strict";i.r(t),(0,i(25552).H)({id:"yaml",extensions:[".yaml",".yml"],aliases:["YAML","yaml","YML","yml"],mimetypes:["application/x-yaml","text/x-yaml"],loader:function(){return i.e(585).then(i.bind(i,23585))}})}
