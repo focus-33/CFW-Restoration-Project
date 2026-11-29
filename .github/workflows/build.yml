@@ -28,6 +28,13 @@ jobs:
           npm install --prefix .build-tools --no-save --no-package-lock --no-audit --no-fund electron@22.3.24 @electron/asar@3.2.10
           if ($LASTEXITCODE -ne 0) { throw 'Pinned Electron/ASAR installation failed.' }
 
+      - name: Restore complete production npm dependency tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npm install --prefix recovered/app-runtime --omit=dev --ignore-scripts --no-audit --no-fund --package-lock=false
+          if ($LASTEXITCODE -ne 0) { throw 'Production dependency installation failed.' }
+
       - name: Verify recovered runtime dependency and native ABI layout
         run: node scripts/verify-runtime-layout.mjs
 
