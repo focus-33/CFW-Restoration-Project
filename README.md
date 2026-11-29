@@ -57,3 +57,6 @@ The output is `dist\cfw-0.20.39-windows-x64-portable.zip`. The same sequence run
 ## Evidence boundary
 
 The IPC check verifies static channel-name coverage only; it does not prove argument schemas, return values, payload correctness, event ordering, or runtime compatibility. The portable packaging step verifies that the Electron runtime executable reports the pinned version and that required runtime files and native addons are present. This is not yet a GUI launch test on Windows 7, and it does not prove that the missing preload path is harmless. CI output and the build manifest state these limits explicitly.
+
+
+Runtime dependency restoration and the Vue CommonJS entrypoint fix: `docs/runtime-dependency-repair.md`.

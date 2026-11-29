@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
 
 const root = process.cwd();
 const runtime = path.join(root, 'recovered', 'app-runtime');
@@ -31,6 +32,32 @@ for (const name of Object.keys(pkg.dependencies || {})) {
 }
 if (missingDeps.length) fail(`Missing direct production dependencies: ${missingDeps.join(', ')}`);
 else ok(`All ${Object.keys(pkg.dependencies || {}).length} direct production dependencies are present`);
+
+// Check that each declared dependency resolves to an actual runtime entrypoint.
+// Merely finding package.json is insufficient: the previous recovered tree
+// contained @vue/reactivity/index.js but omitted its required dist/*.cjs.js.
+const runtimeRequire = createRequire(pkgPath);
+const unresolvedDeps = [];
+for (const name of Object.keys(pkg.dependencies || {})) {
+  try {
+    runtimeRequire.resolve(name);
+  } catch (error) {
+    unresolvedDeps.push(`${name}: ${error.code || error.message}`);
+  }
+}
+if (unresolvedDeps.length) fail(`Unresolvable production dependencies: ${unresolvedDeps.join('; ')}`);
+else ok(`All ${Object.keys(pkg.dependencies || {}).length} production dependency entrypoints resolve`);
+
+const vueDistFiles = [
+  path.join(runtime, 'node_modules', '@vue', 'reactivity', 'dist', 'reactivity.cjs.js'),
+  path.join(runtime, 'node_modules', '@vue', 'reactivity', 'dist', 'reactivity.cjs.prod.js'),
+  path.join(runtime, 'node_modules', '@vue', 'shared', 'dist', 'shared.cjs.js'),
+  path.join(runtime, 'node_modules', '@vue', 'shared', 'dist', 'shared.cjs.prod.js')
+];
+for (const file of vueDistFiles) {
+  if (!fs.existsSync(file)) fail(`Vue runtime distribution file is missing: ${path.relative(runtime, file)}`);
+  else ok(`Vue runtime file ${path.relative(runtime, file)}`);
+}
 
 const nativeRoot = path.join(runtime, 'node_modules', '@fndroid', 'network-interface', 'build', 'Release');
 const nativeNames = ['win-x64.node', 'win-ia32.node', 'mac-x64.node', 'mac-arm64.node'];
