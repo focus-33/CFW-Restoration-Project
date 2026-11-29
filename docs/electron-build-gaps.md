@@ -32,3 +32,12 @@ The default workflow installs Electron `22.3.24` and `@electron/asar` `3.2.10`, 
 ## Evidence boundary
 
 A passing IPC static check proves only statically named channel coverage. A successful ASAR repack proves only that the recovered production payload can be repackaged and its native addons unpacked. Neither proves Electron runtime compatibility or a complete runnable Windows application.
+
+
+## Clash Core and static runtime assets
+
+The Main/Renderer bundles do not embed the Clash engine. The Renderer computes the Windows x64 core path as `resources/static/files/win/x64/clash-win64.exe`; it also uses `resources/static/files/win/x64/go-tun2socks.exe`, `wintun.dll`, and `resources/static/files/default/Country.mmdb`. The Electron-only portable package previously omitted the entire `resources/static` tree, so the GUI could open while the Core connection failed.
+
+The packaging step now downloads the original CFW 0.20.39 Windows x64 portable release, verifies its archive SHA-256 (`88db22840497c067c073ab2415fff6fe71f633d64af2fca62c37859ffba1640c`), extracts its `resources/static` directory, and includes that directory in the portable application. It does not substitute a third-party or newer Clash/Mihomo core. The build manifest records the archive hash and exact Clash Core path/hash.
+
+This restores the original runtime binaries and static assets; it does not rebuild the proprietary Clash Core source. The core file is required for the GUI's startup flow, while TUN/service functions additionally depend on their corresponding static helper files and Windows driver/service components.
