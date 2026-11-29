@@ -38,11 +38,19 @@ else ok(`All ${Object.keys(pkg.dependencies || {}).length} direct production dep
 // contained @vue/reactivity/index.js but omitted its required dist/*.cjs.js.
 const runtimeRequire = createRequire(pkgPath);
 const unresolvedDeps = [];
+// @babel/runtime intentionally exposes helper subpaths through its package
+// exports map and does not need to expose the package root. Validate a helper
+// that the recovered Babel output actually imports instead of resolving the
+// unexported package root.
+const resolutionTargets = new Map([
+  ['@babel/runtime', '@babel/runtime/helpers/interopRequireDefault']
+]);
 for (const name of Object.keys(pkg.dependencies || {})) {
+  const target = resolutionTargets.get(name) || name;
   try {
-    runtimeRequire.resolve(name);
+    runtimeRequire.resolve(target);
   } catch (error) {
-    unresolvedDeps.push(`${name}: ${error.code || error.message}`);
+    unresolvedDeps.push(`${name} (${target}): ${error.code || error.message}`);
   }
 }
 if (unresolvedDeps.length) fail(`Unresolvable production dependencies: ${unresolvedDeps.join('; ')}`);
