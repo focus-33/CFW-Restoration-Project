@@ -1,0 +1,4 @@
+# Recovered production bundles are byte-for-byte evidence artifacts.
+# Prevent Git's checkout/commit filters from rewriting their line endings.
+/recovered/webpack/original-bundles/** -text
+/recovered/app-runtime/dist/electron/** -text
