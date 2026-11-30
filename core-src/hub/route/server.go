@@ -224,25 +224,24 @@ func getLogs(w http.ResponseWriter, r *http.Request) {
 	buf := &bytes.Buffer{}
 
 	go func() {
-		for elm := range sub {
-			log := elm.(log.Event)
+		for ev := range sub {
 			select {
-			case ch <- log:
+			case ch <- ev:
 			default:
 			}
 		}
 		close(ch)
 	}()
 
-	for log := range ch {
-		if log.LogLevel < level {
+	for ev := range ch {
+		if log.EventLevel(ev) < level {
 			continue
 		}
 		buf.Reset()
 
 		if err := json.NewEncoder(buf).Encode(Log{
-			Type:    log.Type(),
-			Payload: log.Payload,
+			Type:    log.EventType(ev),
+			Payload: ev.Message,
 		}); err != nil {
 			break
 		}

@@ -36,3 +36,12 @@ the binary in the portable package and run a functional test (start, API on 9090
 
 Untested: `build-clash-core.ps1` (never run), and the `-X ...constant.Version` ldflag (variable path assumed
 from upstream; buildinfo does not record it).
+
+## Step 1 (log layer) — applied to core-src, NOT yet compiled
+- `common/observable` made generic (`Observable[T]`, `Subscriber[T]`, `Subscription[T]`), matching the binary's
+  `Observable[phuslu/log.FormatterArgs]` symbols (binary-confirmed).
+- `log` rewritten on `github.com/phuslu/log` v1.0.87; subscribers receive `FormatterArgs`. Console format and the
+  internals of the original `chWriter` are inferred, not recovered. `logrus` removed.
+- `hub/route/server.go` `/logs` handler adapted; `go.mod`: logrus -> phuslu/log, `x/exp` -> 20230224 (as in binary).
+- Uses phuslu API from memory (`Logger`, `ConsoleWriter{Formatter, Writer}`, `FormatterArgs`): compile errors are the
+  expected feedback. The workflow now runs `go mod tidy` and writes `deps-diff.txt` + `go.mod.rebuilt`/`go.sum.rebuilt`.
