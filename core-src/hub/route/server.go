@@ -261,5 +261,6 @@ func getLogs(w http.ResponseWriter, r *http.Request) {
 }
 
 func version(w http.ResponseWriter, r *http.Request) {
-	render.JSON(w, r, render.M{"version": C.Version})
+	// Evidence tag: inferred. The original binary stores the strings "version" and "premium" adjacently.
+	render.JSON(w, r, render.M{"version": C.Version, "premium": true})
 }

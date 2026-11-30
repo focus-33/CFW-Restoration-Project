@@ -45,3 +45,13 @@ from upstream; buildinfo does not record it).
 - `hub/route/server.go` `/logs` handler adapted; `go.mod`: logrus -> phuslu/log, `x/exp` -> 20230224 (as in binary).
 - Uses phuslu API from memory (`Logger`, `ConsoleWriter{Formatter, Writer}`, `FormatterArgs`): compile errors are the
   expected feedback. The workflow now runs `go mod tidy` and writes `deps-diff.txt` + `go.mod.rebuilt`/`go.sum.rebuilt`.
+
+## Step 1 result (CI run after log rewrite)
+- Build OK. `deps-diff.txt`: the only dependencies still missing are the 11 Premium ones (expr, ebpf, btree, openacid/low,
+  starlark, netipx, x/time, wintun, wireguard, wireguard/windows, gvisor v0.0.0-20230131175331-8c96f2d679e7).
+  `phuslu/log` and `x/exp` now match the original exactly.
+- Function diff: only-in-original 12,809 -> 12,760; Clash-own missing 1,220 -> 1,217. Modest by design.
+- Findings: the original uses phuslu `IOWriter` (not `ConsoleWriter`) with a `chWriter` and `FormatterArgs.Get`, and
+  many `Entry` field methods (structured logging). A second `Observable[map[string]interface{}]` exists
+  (used by `component/event`). `/version` in the original most likely also returns `"premium": true` (inferred; applied).
+- `log.LogLevel.MarshalYAML` already exists in v1.18.0; it is only absent from the rebuild because it is dead code there.
