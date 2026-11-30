@@ -28,15 +28,27 @@ $coreCopy = Join-Path $tmp 'clash-win64.original.exe'
 Copy-Item $core.FullName $coreCopy -Force
 (Get-FileHash $coreCopy -Algorithm SHA256).Hash.ToLowerInvariant() | Set-Content (Join-Path $OutDir 'original-core.sha256')
 
-# Build info: Go version, main module, dependency versions, -ldflags/-tags/-trimpath, vcs.
+# Build info: Go version, main module, dependency versions (flags may be absent).
 go version -m $coreCopy | Set-Content (Join-Path $OutDir 'buildinfo.txt')
-# Symbol inventory from pclntab (package-qualified function names).
-go tool nm -type $coreCopy | Set-Content (Join-Path $OutDir 'symbols.original.txt')
-go tool nm $coreCopy | ForEach-Object { ($_ -split '\s+', 4)[3] } |
-  Where-Object { $_ } | ForEach-Object { ($_ -replace '\..*$','') } |
-  Sort-Object -Unique | Set-Content (Join-Path $OutDir 'packages.original.txt')
+
+# Reconstruct a go.mod skeleton from the embedded dependency list.
+$bi = Get-Content (Join-Path $OutDir 'buildinfo.txt')
+$goVer = ($bi[0] -replace '^.*: go', '')
+$mod = ($bi | Where-Object { $_ -match '^\s+path\s' } | Select-Object -First 1) -replace '^\s+path\s+', ''
+$req = $bi | Where-Object { $_ -match '^\s+dep\s' } | ForEach-Object { $f = $_.Trim() -split '\s+'; "`t$($f[1]) $($f[2])" }
+$gm = @("module $mod", '', "go $($goVer -replace '^(\d+\.\d+).*','$1')", '', 'require (') + $req + @(')')
+$gm | Set-Content (Join-Path $OutDir 'go.mod.from-buildinfo')
+
+# Stripped binaries have no symbol table, so go tool nm is useless here.
+# GoReSym parses pclntab, which survives -s -w.
+& (Join-Path $PSScriptRoot 'goresym-packages.ps1') -Exe $coreCopy -OutDir $OutDir -Suffix 'original'
+
 # Build-time markers (version banner, Premium/TUN strings).
-Select-String -Path $coreCopy -Pattern 'Clash [0-9]+\.[0-9]+' -AllMatches -Encoding ascii |
-  ForEach-Object { $_.Matches.Value } | Sort-Object -Unique | Set-Content (Join-Path $OutDir 'version-strings.txt')
+$bytes = [System.IO.File]::ReadAllBytes($coreCopy)
+$text = [System.Text.Encoding]::ASCII.GetString($bytes)
+[regex]::Matches($text, 'Clash [0-9]+\.[0-9]+[ -~]{0,60}') | ForEach-Object { $_.Value } |
+  Sort-Object -Unique | Set-Content (Join-Path $OutDir 'version-strings.txt')
 Write-Host "Analysis written to $OutDir"
-Get-Content (Join-Path $OutDir 'buildinfo.txt') | Select-Object -First 40
+Get-Content (Join-Path $OutDir 'buildinfo.txt') | Select-Object -First 8
+$global:LASTEXITCODE = 0
+exit 0

@@ -19,13 +19,13 @@ New-Item -ItemType Directory -Force (Split-Path $out) | Out-Null
 Push-Location $src
 try { go build -trimpath -tags $Tags -ldflags $Ldflags -o $out . ; if ($LASTEXITCODE) { throw 'go build failed.' } } finally { Pop-Location }
 
-# Compare package inventories and dependency versions with the original.
-go tool nm $out | ForEach-Object { ($_ -split '\s+', 4)[3] } | Where-Object { $_ } |
-  ForEach-Object { ($_ -replace '\..*$','') } | Sort-Object -Unique | Set-Content (Join-Path $OutDir 'packages.rebuilt.txt')
+# Compare package/function inventories and dependency versions with the original.
+& (Join-Path $PSScriptRoot 'goresym-packages.ps1') -Exe $out -OutDir $OutDir -Suffix 'rebuilt'
 go version -m $out | Set-Content (Join-Path $OutDir 'buildinfo.rebuilt.txt')
-$orig = Get-Content (Join-Path $OutDir 'packages.original.txt')
-$new  = Get-Content (Join-Path $OutDir 'packages.rebuilt.txt')
-$diff = Compare-Object $orig $new
-$diff | Out-String | Set-Content (Join-Path $OutDir 'package-diff.txt')
-Write-Host "Package inventory differences: $(@($diff).Count)"
+foreach ($k in 'packages','functions') {
+  $d = Compare-Object (Get-Content (Join-Path $OutDir "$k.original.txt")) (Get-Content (Join-Path $OutDir "$k.rebuilt.txt"))
+  $d | Out-String | Set-Content (Join-Path $OutDir "$k-diff.txt")
+  Write-Host "$k differences: $(@($d).Count)"
+}
 Write-Host "Rebuilt SHA-256: $((Get-FileHash $out -Algorithm SHA256).Hash.ToLowerInvariant())"
+$global:LASTEXITCODE = 0
