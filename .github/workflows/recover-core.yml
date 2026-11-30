@@ -1,0 +1,43 @@
+name: Recover Clash Core (analysis + rebuild)
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_repo:
+        description: 'Upstream/fork git URL (leave empty to run analysis only)'
+        required: false
+      source_ref:
+        description: 'Tag or commit matching buildinfo.txt'
+        required: false
+      tags:
+        description: 'go build -tags'
+        default: 'with_gvisor'
+      ldflags:
+        description: 'go build -ldflags'
+        default: '-s -w'
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.21.x'   # replace with the toolchain version printed in buildinfo.txt
+      - name: Analyze original core
+        shell: pwsh
+        run: .\scripts\analyze-clash-core.ps1
+      - name: Rebuild and compare
+        if: ${{ inputs.source_repo != '' }}
+        shell: pwsh
+        run: .\scripts\build-clash-core.ps1 -SourceRepo '${{ inputs.source_repo }}' -SourceRef '${{ inputs.source_ref }}' -Tags '${{ inputs.tags }}' -Ldflags '${{ inputs.ldflags }}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clash-core-recovery
+          path: |
+            recovered/clash-core/
+            dist/clash-win64.rebuilt.exe
+          if-no-files-found: warn
