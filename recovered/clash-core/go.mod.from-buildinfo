@@ -1,0 +1,44 @@
+module github.com/Dreamacro/clash
+
+go 1.21
+
+require (
+	github.com/Dreamacro/protobytes v0.0.0-20230617041236-6500a9f4f158
+	github.com/ajg/form v1.5.1
+	github.com/antonmedv/expr v1.14.0
+	github.com/cilium/ebpf v0.11.0
+	github.com/dlclark/regexp2 v1.10.0
+	github.com/go-chi/chi/v5 v5.0.10
+	github.com/go-chi/cors v1.2.1
+	github.com/go-chi/render v1.0.3
+	github.com/gofrs/uuid/v5 v5.0.0
+	github.com/google/btree v1.0.1
+	github.com/gorilla/websocket v1.5.0
+	github.com/insomniacslk/dhcp v0.0.0-20230816195147-b3ca2534940d
+	github.com/josharian/native v1.1.0
+	github.com/miekg/dns v1.1.55
+	github.com/openacid/low v0.1.21
+	github.com/oschwald/geoip2-golang v1.9.0
+	github.com/oschwald/maxminddb-golang v1.11.0
+	github.com/phuslu/log v1.0.87
+	github.com/pierrec/lz4/v4 v4.1.14
+	github.com/samber/lo v1.38.1
+	github.com/u-root/uio v0.0.0-20230220225925-ffce2a382923
+	go.etcd.io/bbolt v1.3.7
+	go.starlark.net v0.0.0-20230814145427-12f4cb8177e4
+	go.uber.org/atomic v1.11.0
+	go.uber.org/automaxprocs v1.5.3
+	go4.org/netipx v0.0.0-20230728184502-ec4c8b891b28
+	golang.org/x/crypto v0.12.0
+	golang.org/x/exp v0.0.0-20230224173230-c95f2b4c22f2
+	golang.org/x/net v0.14.0
+	golang.org/x/sync v0.3.0
+	golang.org/x/sys v0.11.0
+	golang.org/x/text v0.12.0
+	golang.org/x/time v0.0.0-20191024005414-555d28b269f0
+	golang.zx2c4.com/wintun v0.0.0-20230126152724-0fa3db229ce2
+	golang.zx2c4.com/wireguard v0.0.0-20230704135630-469159ecf7d1
+	golang.zx2c4.com/wireguard/windows v0.5.3
+	gopkg.in/yaml.v3 v3.0.1
+	gvisor.dev/gvisor v0.0.0-20230131175331-8c96f2d679e7
+)

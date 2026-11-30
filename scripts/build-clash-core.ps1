@@ -1,28 +1,38 @@
-# Phase 2: build the core from source and compare it against the original.
-# Source is chosen from buildinfo.txt evidence (module path + version/commit).
+# Build the core at the EXACT revision recorded in the original binary and diff it.
+# Evidence (binary-confirmed): go1.21.0, -trimpath, CGO_ENABLED=0, GOAMD64=v1,
+# vcs.revision dcc8d87d5a5c348b6f54378defc424fb99b31565 (2023-09-05T14:13:30Z),
+# version string 2023.08.17-13-gdcc8d87. No -tags / -ldflags recorded in buildinfo.
 param(
-  [Parameter(Mandatory)][string]$SourceRepo,   # e.g. https://github.com/<fork>/clash.git
-  [Parameter(Mandatory)][string]$SourceRef,    # tag or commit matching buildinfo
-  [string]$Tags = 'with_gvisor',               # confirm against buildinfo "-tags="
-  [string]$Ldflags = '-s -w',                  # confirm against buildinfo "-ldflags="
+  [string]$SourceDir = 'core-src',             # local tree (default: open-source v1.18.0 base)
+  [string]$SourceRepo = '',                    # optional: git remote holding $Revision
+  [string]$Revision = 'dcc8d87d5a5c348b6f54378defc424fb99b31565',
+  [string]$Version = '2023.08.17-13-gdcc8d87',
+  [string]$Tags = '',
+  [string]$Ldflags = '',                       # empty => derived from $Version below
   [string]$OutDir = 'recovered\clash-core'
 )
 $ErrorActionPreference = 'Stop'
-$src = Join-Path $PWD 'build\clash-core-src'
-if (Test-Path $src) { Remove-Item $src -Recurse -Force }
-git clone $SourceRepo $src
-git -C $src checkout $SourceRef
-if ($LASTEXITCODE -ne 0) { throw 'Checkout failed.' }
-$env:GOOS = 'windows'; $env:GOARCH = 'amd64'; $env:CGO_ENABLED = '0'
+if ($SourceRepo) {
+  $src = Join-Path $PWD 'build\clash-core-src'
+  if (Test-Path $src) { Remove-Item $src -Recurse -Force }
+  git clone --no-checkout $SourceRepo $src
+  git -C $src fetch origin $Revision 2>$null
+  git -C $src cat-file -e "$Revision^{commit}"
+  if ($LASTEXITCODE -ne 0) { throw "Revision $Revision not present in $SourceRepo." }
+  git -C $src checkout --detach $Revision
+} else { $src = Join-Path $PWD $SourceDir }
+$env:GOOS = 'windows'; $env:GOARCH = 'amd64'; $env:CGO_ENABLED = '0'; $env:GOAMD64 = 'v1'; $env:GOFLAGS = '-buildvcs=false'
+if (!$Ldflags) { $Ldflags = "-X github.com/Dreamacro/clash/constant.Version=$Version" }
 $out = Join-Path $PWD 'dist\clash-win64.rebuilt.exe'
 New-Item -ItemType Directory -Force (Split-Path $out) | Out-Null
+$args = @('build', '-trimpath', '-ldflags', $Ldflags, '-o', $out)
+if ($Tags) { $args += @('-tags', $Tags) }
 Push-Location $src
-try { go build -trimpath -tags $Tags -ldflags $Ldflags -o $out . ; if ($LASTEXITCODE) { throw 'go build failed.' } } finally { Pop-Location }
+try { go @args . ; if ($LASTEXITCODE) { throw 'go build failed.' } } finally { Pop-Location }
 
-# Compare package/function inventories and dependency versions with the original.
-& (Join-Path $PSScriptRoot 'goresym-packages.ps1') -Exe $out -OutDir $OutDir -Suffix 'rebuilt'
 go version -m $out | Set-Content (Join-Path $OutDir 'buildinfo.rebuilt.txt')
-foreach ($k in 'packages','functions') {
+python scripts/extract-pclntab.py $out $OutDir rebuilt
+foreach ($k in 'packages','functions','files') {
   $d = Compare-Object (Get-Content (Join-Path $OutDir "$k.original.txt")) (Get-Content (Join-Path $OutDir "$k.rebuilt.txt"))
   $d | Out-String | Set-Content (Join-Path $OutDir "$k-diff.txt")
   Write-Host "$k differences: $(@($d).Count)"

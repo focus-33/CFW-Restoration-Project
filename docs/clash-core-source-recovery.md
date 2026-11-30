@@ -1,17 +1,38 @@
-# Clash Core source recovery — status: NOT COMPLETE
+# Clash Core source recovery
 
-The original `clash-win64.exe` is not in this repository (it is fetched at CI time from the
-hash-pinned 0.20.39 archive), so no analysis of it has been performed yet. Nothing in this
-repo claims a recovered or equivalent core.
+Subject: `resources/static/files/win/x64/clash-win64.exe` (SHA-256 in `recovered/clash-core/original-core.sha256`).
 
-Plan (Go binaries keep build info and pclntab, so this is identification + rebuild, not
-instruction-level decompilation):
-1. `recover-core.yml` -> `scripts/analyze-clash-core.ps1`: emits `buildinfo.txt` (Go version,
-   module path, dependency versions, flags), ``go.mod.from-buildinfo`, `functions.original.txt`, `packages.original.txt` (via GoReSym, since the core is stripped).
-2. Pick the matching upstream/fork commit from that evidence; Premium-only parts that are not
-   in any public fork must be reconstructed from the symbol list (evidence tag: inferred).
-3. Re-run with `source_repo`/`source_ref`: `scripts/build-clash-core.ps1` builds and writes
-   `packages-diff.txt and functions-diff.txt`. Zero diff on packages is the acceptance bar before swapping the binary.
-4. Only after step 3, replace `resources/static/.../clash-win64.exe` and run a functional test.
+## Binary-confirmed facts (from the uploaded original)
+- Go toolchain `go1.21.0`; main module `github.com/Dreamacro/clash`; PE32+ x86-64.
+- Build settings recorded: `-trimpath=true`, `CGO_ENABLED=0`, `GOAMD64=v1`, `vcs=git`.
+  No `-tags` and no `-ldflags` are recorded.
+- **vcs.revision `dcc8d87d5a5c348b6f54378defc424fb99b31565`**, vcs.time `2023-09-05T14:13:30Z`, `vcs.modified=false`.
+- Embedded version string `2023.08.17-13-gdcc8d87` (13 commits after tag 2023.08.17).
+- 38 dependencies with exact versions and hashes (`buildinfo.original.txt`, `go.mod.from-buildinfo`).
+- pclntab inventory: 23,317 functions, 481 source files, ~695 package names
+  (`functions/files/packages.original.txt`, produced by `scripts/extract-pclntab.py`).
+  Source paths are module-relative because of `-trimpath`, e.g. `github.com/Dreamacro/clash/main.go`.
+- The sibling `.sign` file (88 base64 chars) is kept as `original-core.sign`. No reference to it was
+  found in the recovered Main/Renderer modules; its purpose and the signing key are unrecovered.
+  A rebuilt core will NOT match this signature.
 
-All scripts here are untested (no Windows runner or network was available when written).
+## What this means
+The core is unmodified-upstream-style Dreamacro/clash Premium at a known commit, so recovery is
+"fetch that commit and rebuild", not instruction-level decompilation. Source for that commit is
+NOT in this repository and was not available to the analyst; it must be fetched from a git remote
+that still holds the object.
+
+## Update: base source identified (v1.18.0)
+`core-src/` is the open-source v1.18.0 tree (tests removed). Dependency evidence: 25/26 shared modules match
+v1.18.0 exactly (v1.17.0: 9 mismatches). 17 packages exist only in the binary (starlark scripting, eBPF
+redirect, gvisor/system TUN stacks, tun listener, sniffer, tracing, ...); see `clash-core-premium-gap.md`.
+**Those packages are NOT implemented**, so `core-src` cannot replace the original core. The workflow now builds
+`core-src` and reports the function diff, which measures the remaining gap. Nothing here has been compiled.
+
+## Next step (not yet done)
+Run workflow `Rebuild Clash Core and diff against original` with `source_repo` set to a remote that
+contains the revision. Acceptance bar: empty `functions-diff.txt` / `files-diff.txt`. Only then replace
+the binary in the portable package and run a functional test (start, API on 9090, TUN/service mode).
+
+Untested: `build-clash-core.ps1` (never run), and the `-X ...constant.Version` ldflag (variable path assumed
+from upstream; buildinfo does not record it).
