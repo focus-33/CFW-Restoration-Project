@@ -1,20 +1,15 @@
-name: Recover Clash Core (analysis + rebuild)
+name: Rebuild Clash Core and diff against original
 
 on:
   workflow_dispatch:
     inputs:
       source_repo:
-        description: 'Upstream/fork git URL (leave empty to run analysis only)'
+        description: 'Optional git URL holding commit dcc8d87d5a5c348b6f54378defc424fb99b31565; empty = build core-src (v1.18.0 base)'
         required: false
-      source_ref:
-        description: 'Tag or commit matching buildinfo.txt'
-        required: false
+        default: ''
       tags:
-        description: 'go build -tags'
-        default: 'with_gvisor'
-      ldflags:
-        description: 'go build -ldflags'
-        default: '-s -w'
+        description: 'go build -tags (buildinfo records none)'
+        default: ''
 
 permissions:
   contents: read
@@ -26,18 +21,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.21.0'   # matches original core buildinfo (go1.21.0)
-      - name: Analyze original core
+          go-version: '1.21.0'
+      - name: Rebuild at pinned revision and diff
         shell: pwsh
-        run: .\scripts\analyze-clash-core.ps1
-      - name: Rebuild and compare
-        if: ${{ inputs.source_repo != '' }}
-        shell: pwsh
-        run: .\scripts\build-clash-core.ps1 -SourceRepo '${{ inputs.source_repo }}' -SourceRef '${{ inputs.source_ref }}' -Tags '${{ inputs.tags }}' -Ldflags '${{ inputs.ldflags }}'
+        run: .\scripts\build-clash-core.ps1 -SourceRepo '${{ inputs.source_repo }}' -Tags '${{ inputs.tags }}'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: clash-core-recovery
+          name: clash-core-rebuild
           path: |
             recovered/clash-core/
             dist/clash-win64.rebuilt.exe
