@@ -15,6 +15,38 @@ $asar = Join-Path $root 'dist\app.asar'
 $unpacked = Join-Path $root 'dist\app.asar.unpacked'
 if (!(Test-Path -LiteralPath $asar -PathType Leaf)) { throw 'Repacked app.asar is missing.' }
 if (!(Test-Path -LiteralPath $unpacked -PathType Container)) { throw 'Unpacked native addon directory is missing.' }
+
+# Chinese localization (third-party app.asar) and GeoIP auto-update bootstrap.
+# The localized ASAR replaces the rebuilt one when it can be downloaded and patched; otherwise the
+# rebuilt ASAR is used (patched with the GeoIP bootstrap only) and a warning is printed.
+$patchScript = Join-Path $PSScriptRoot 'patch-app-asar.mjs'
+$tmpRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
+$localeUrl = if ($env:CFW_LOCALE_ASAR_URL) { $env:CFW_LOCALE_ASAR_URL } else { 'https://github.com/Z-Siqi/Clash-for-Windows_Chinese/releases/download/CFW-V0.20.39_CN/app.asar' }
+$localeAsar = Join-Path $tmpRoot 'app.localized.original.asar'
+$finalAsar = $null
+$localized = $false
+$localeSha256 = $null
+try {
+    if (Test-Path -LiteralPath $localeAsar) { Remove-Item -LiteralPath $localeAsar -Force }
+    Write-Host "Downloading localized app.asar: $localeUrl"
+    Invoke-WebRequest -Uri $localeUrl -OutFile $localeAsar -UseBasicParsing
+    if ((Get-Item -LiteralPath $localeAsar).Length -lt 1MB) { throw 'Downloaded file is too small to be an app.asar.' }
+    $localeSha256 = (Get-FileHash -LiteralPath $localeAsar -Algorithm SHA256).Hash.ToLowerInvariant()
+    Write-Host "Localized app.asar SHA-256 (not pinned): $localeSha256"
+    $candidate = Join-Path $root 'dist\patched-localized\app.asar'
+    & node $patchScript $localeAsar $candidate inline
+    if ($LASTEXITCODE -ne 0) { throw "Patching the localized app.asar failed with exit code $LASTEXITCODE." }
+    $finalAsar = $candidate
+    $localized = $true
+} catch {
+    Write-Warning "Chinese localization NOT applied; using the rebuilt English app.asar: $($_.Exception.Message)"
+}
+if (-not $finalAsar) {
+    $candidate = Join-Path $root 'dist\patched\app.asar'
+    & node $patchScript $asar $candidate unpack-node
+    if ($LASTEXITCODE -ne 0) { throw "Patching the rebuilt app.asar failed with exit code $LASTEXITCODE." }
+    $finalAsar = $candidate
+}
 $appDir = Join-Path $root 'dist\Clash for Windows'
 if (Test-Path -LiteralPath $appDir) { Remove-Item -LiteralPath $appDir -Recurse -Force }
 New-Item -ItemType Directory -Force $appDir | Out-Null
@@ -23,7 +55,7 @@ $renamedExe = Join-Path $appDir 'Clash for Windows.exe'
 Move-Item -LiteralPath (Join-Path $appDir 'electron.exe') -Destination $renamedExe -Force
 $resources = Join-Path $appDir 'resources'
 if (!(Test-Path -LiteralPath $resources -PathType Container)) { throw 'Electron resources directory is missing from runtime distribution.' }
-Copy-Item -LiteralPath $asar -Destination (Join-Path $resources 'app.asar') -Force
+Copy-Item -LiteralPath $finalAsar -Destination (Join-Path $resources 'app.asar') -Force
 
 # The production Renderer resolves the Clash executable below
 # resources/static/files/win/x64. The reconstructed ASAR does not contain
@@ -100,6 +132,15 @@ if (Test-Path -LiteralPath $staticDestination) { Remove-Item -LiteralPath $stati
 Copy-Item -LiteralPath $sourceStatic -Destination $staticDestination -Recurse -Force
 $coreExecutable = Join-Path $staticDestination 'files\win\x64\clash-win64.exe'
 if (!(Test-Path -LiteralPath $coreExecutable -PathType Leaf)) { throw 'Clash Core was not copied into the portable application.' }
+# Use the original application icon: copy the icon resources from the original release's executable.
+$iconApplied = $false
+$originalExe = Get-ChildItem -LiteralPath $releaseExtract -Recurse -File -Filter 'Clash for Windows.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($originalExe) {
+    & node (Join-Path $PSScriptRoot 'set-original-icon.mjs') $originalExe.FullName $renamedExe
+    if ($LASTEXITCODE -eq 0) { $iconApplied = $true } else { Write-Warning "Applying the original icon failed with exit code $LASTEXITCODE; the Electron icon is kept." }
+} else {
+    Write-Warning 'Original Clash for Windows.exe was not found in the release archive; the Electron icon is kept.'
+}
 Write-Host "Restored original CFW static runtime assets; Clash Core SHA-256: $((Get-FileHash -LiteralPath $coreExecutable -Algorithm SHA256).Hash.ToLowerInvariant())"
 $unpackedDestination = Join-Path $resources 'app.asar.unpacked'
 if (Test-Path -LiteralPath $unpackedDestination) { Remove-Item -LiteralPath $unpackedDestination -Recurse -Force }
@@ -118,6 +159,10 @@ $manifest = [ordered]@{
     staticRuntimeArchiveSha256 = $releaseSha256
     clashCorePath = 'resources/static/files/win/x64/clash-win64.exe'
     clashCoreSha256 = (Get-FileHash -LiteralPath $coreExecutable -Algorithm SHA256).Hash.ToLowerInvariant()
+    localization = if ($localized) { 'Third-party Chinese app.asar from ' + $localeUrl } else { 'not applied (English UI)' }
+    localizedAppAsarDownloadSha256 = $localeSha256
+    geoipAutoUpdate = 'resources/app.asar bootstrap downloads Country-all.mmdb and stores it as Country.mmdb (applied at next launch)'
+    originalIconApplied = $iconApplied
     preload = $null
     preloadStatus = 'The recovered production Main bundle references preload.js, but no preload.js exists in the recovered ASAR. Runtime behavior remains to be verified.'
     authoringSourceStatus = 'Production Main/Renderer bundles are repackaged; original Vue/Webpack authoring source is not recovered.'

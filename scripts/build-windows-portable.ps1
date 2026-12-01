@@ -5,7 +5,7 @@ try {
     if (!(Get-Command npm -ErrorAction SilentlyContinue)) { throw 'Node.js/npm is required. Install Node.js 20.19.5 first.' }
     $nodeVersion = (& node --version).Trim()
     if ($nodeVersion -ne 'v20.19.5') { throw "Expected Node.js v20.19.5, found $nodeVersion" }
-    npm install --prefix .build-tools --no-save --no-package-lock --no-audit --no-fund electron@22.3.24 @electron/asar@3.2.10
+    npm install --prefix .build-tools --no-save --no-package-lock --no-audit --no-fund electron@22.3.24 @electron/asar@3.2.10 resedit@1.7.0
     if ($LASTEXITCODE -ne 0) { throw 'Pinned Electron build-tool installation failed.' }
     node scripts/verify-runtime-layout.mjs
     if ($LASTEXITCODE -ne 0) { throw 'Recovered runtime layout verification failed.' }
