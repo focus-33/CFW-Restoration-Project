@@ -25,7 +25,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          npm install --prefix .build-tools --no-save --no-package-lock --no-audit --no-fund electron@22.3.24 @electron/asar@3.2.10
+          npm install --prefix .build-tools --no-save --no-package-lock --no-audit --no-fund electron@22.3.24 @electron/asar@3.2.10 resedit@1.7.0
           if ($LASTEXITCODE -ne 0) { throw 'Pinned Electron/ASAR installation failed.' }
 
       - name: Restore complete production npm dependency tree
