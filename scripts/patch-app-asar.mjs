@@ -1,6 +1,8 @@
 // Usage: node scripts/patch-app-asar.mjs <input app.asar> <output app.asar> <unpack-node|inline>
-// Adds the GeoIP auto-update bootstrap to an app.asar and points package.json "main" at it.
-// Works for the rebuilt ASAR and for a third-party (e.g. localized) original-layout ASAR.
+// Patches an app.asar (the rebuilt one or a third-party original-layout one):
+//   * Main process: GeoIP auto-update bootstrap (package.json "main" is pointed at it)
+//   * Renderer: removes the remote ads, routes manual rule-provider updates through the local proxy
+// Every Renderer patch is reported; a patch that does not match is a warning, not an error.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,8 +15,62 @@ if (!inAsar || !outAsar || !['unpack-node', 'inline'].includes(mode)) {
   process.exit(2);
 }
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const assets = path.join(root, 'scripts', 'assets');
 const require = createRequire(path.join(root, '.build-tools', 'noop.js'));
 const asar = require('@electron/asar');
+
+const readAsset = (name) => fs.readFileSync(path.join(assets, name), 'utf8');
+const proxyModule = readAsset('proxy-download.js').replace(/^'use strict';\r?\n/, '');
+const embeddedNet = 'const cfwNet = (function () {\nconst module = { exports: {} };\n' + proxyModule + '\nreturn module.exports;\n})();';
+const embed = (text) => text.split('/*__PROXY_DOWNLOAD__*/').join(embeddedNet);
+
+// ---- Renderer patches ------------------------------------------------------------------
+// Each rule: [description, regex, replacer]. Identifiers are minified names, so they are captured.
+const rendererRules = [
+  ['About/App ads: do not request the remote ad list',
+    /(\w+)\(\)\.get\("[^"]*ads_v2\.json[^"]*"\+\(new Date\)\.getTime\(\)\)/g,
+    () => 'Promise.resolve({status:0,data:{}})'],
+  ['About page: do not show cached ads',
+    /(\w+)\.adImages=(\w+)\.Z\.get\((\w+)\.Z\.AD_IMAGES\)\|\|\[\]/g,
+    (m, a) => a + '.adImages=[]'],
+  ['Providers page: manual rule-provider update via proxy',
+    /(\w+)\.clashAxiosClient\.put\("\/providers\/rules\/"\.concat\(encodeURIComponent\((\w+)\)\),\{\},\{validateStatus:function\(\w+\)\{return!0\},timeout:0,signal:\1\.updateAbortCtl\.signal\}\)/g,
+    (m, vm, name) => 'window.__cfwRuleProviderUpdate(' + vm + ',' + name + ',function(){return ' + m + '})'],
+  ['Rules page: RULE-SET click update via proxy',
+    /(\w+)\.clashAxiosClient\.put\("\/providers\/rules\/"\.concat\(encodeURIComponent\((\w+)\)\)\)/g,
+    (m, vm, name) => 'window.__cfwRuleProviderUpdate(' + vm + ',' + name + ',function(){return ' + m + '})'],
+];
+
+function patchRenderer(dir) {
+  const counts = rendererRules.map(() => 0);
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.js') && !f.endsWith('.LICENSE.txt'));
+  for (const file of files) {
+    const full = path.join(dir, file);
+    let text = fs.readFileSync(full, 'utf8');
+    let changed = false;
+    rendererRules.forEach(([, regex, replacer], index) => {
+      text = text.replace(regex, (...args) => { counts[index]++; changed = true; return replacer(...args); });
+    });
+    if (file === 'renderer.js') {
+      text = embed(readAsset('renderer-helper.js')) + '\n' + text;
+      changed = true;
+    }
+    if (changed) fs.writeFileSync(full, text);
+  }
+  rendererRules.forEach(([description], index) => {
+    console.log((counts[index] > 0 ? 'PATCHED ' : 'WARNING: NOT MATCHED ') + '[' + counts[index] + '] ' + description);
+  });
+  // Diagnostics: other possible ad text that the rules above do not cover.
+  const bundle = path.join(dir, 'renderer.js');
+  if (fs.existsSync(bundle)) {
+    const text = fs.readFileSync(bundle, 'utf8').replace(/data:[a-z\/+\-]+;base64,[A-Za-z0-9+\/=]+/g, '');
+    const seen = new Set();
+    for (const m of text.matchAll(/.{0,60}(?:\bVPN\b|\bvpn\b|机场|翻墙|梯子).{0,60}/g)) {
+      const snippet = m[0].replace(/\s+/g, ' ');
+      if (seen.size < 8 && !seen.has(snippet)) { seen.add(snippet); console.log('DIAGNOSTIC (ad-like text in renderer.js): ' + snippet); }
+    }
+  }
+}
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'cfw-asar-'));
 try {
@@ -24,12 +80,16 @@ try {
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
   if (!pkg.main) throw new Error('package.json has no "main"');
   const mainFile = path.join(work, pkg.main);
-  for (const required of [mainFile, path.join(work, 'dist', 'electron', 'renderer.js')]) {
+  const electronDir = path.join(work, 'dist', 'electron');
+  for (const required of [mainFile, path.join(electronDir, 'renderer.js')]) {
     if (!fs.existsSync(required)) throw new Error('expected file missing in ASAR: ' + path.relative(work, required));
   }
   const bootFile = path.join(path.dirname(mainFile), 'geoip-boot.js');
   if (fs.existsSync(bootFile)) throw new Error('ASAR is already patched');
-  const template = fs.readFileSync(path.join(root, 'scripts', 'assets', 'geoip-boot.template.js'), 'utf8');
+
+  patchRenderer(electronDir);
+
+  const template = embed(readAsset('geoip-boot.template.js'));
   fs.writeFileSync(bootFile, template.replace('__ORIGINAL_MAIN__', JSON.stringify('./' + path.basename(mainFile))));
   pkg.main = './' + path.relative(work, bootFile).split(path.sep).join('/');
   fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2));
