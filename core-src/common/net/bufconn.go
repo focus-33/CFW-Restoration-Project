@@ -42,3 +42,8 @@ func (c *BufferedConn) UnreadByte() error {
 func (c *BufferedConn) Buffered() int {
 	return c.r.Buffered()
 }
+
+// Unwrap returns the underlying connection.
+func (c *BufferedConn) Unwrap() net.Conn {
+	return c.Conn
+}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/Dreamacro/clash/adapter/inbound"
 	N "github.com/Dreamacro/clash/common/net"
+	"github.com/Dreamacro/clash/component/relay"
 	C "github.com/Dreamacro/clash/constant"
 	"github.com/Dreamacro/clash/transport/socks5"
 )
@@ -64,6 +65,6 @@ func handleUpgrade(conn net.Conn, request *http.Request, in chan<- C.ConnContext
 	}
 
 	if resp.StatusCode == http.StatusSwitchingProtocols {
-		N.Relay(bufferedLeft, conn)
+		relay.Relay(bufferedLeft, conn)
 	}
 }

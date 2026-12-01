@@ -55,3 +55,13 @@ from upstream; buildinfo does not record it).
   many `Entry` field methods (structured logging). A second `Observable[map[string]interface{}]` exists
   (used by `component/event`). `/version` in the original most likely also returns `"premium": true` (inferred; applied).
 - `log.LogLevel.MarshalYAML` already exists in v1.18.0; it is only absent from the rebuild because it is dead code there.
+
+## Step 2 (small packages) — applied to core-src, NOT yet compiled
+- New `component/relay` (Relay, Copy, UnwrapConn, TrackerReader, TrackerWriter) and `component/event`
+  (Subscribe, UnSubscribe, initFn over `Observable[map[string]any]`); both inferred from symbol names.
+- `common/net.Relay` removed (absent in the original); tunnel and HTTP upgrade now call `relay.Relay`.
+  `BufferedConn.Unwrap` added (present in the original).
+- Deliberately NOT done: `component/cleanup` (single symbol `Cleanup`, semantics unknown) and `component/trieset`
+  (succinct-trie algorithm on openacid/low). Original `tunnel` is a much larger rewrite (script resolve, `WithDuration`
+  helpers, UDP changes) and `common/net` gained `BroadcastAddr`, `FromStdIPNet`, `IPv4ToUint` whose signatures depend on
+  the TUN code that uses them.
