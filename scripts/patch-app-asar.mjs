@@ -22,11 +22,18 @@ const asar = require('@electron/asar');
 const readAsset = (name) => fs.readFileSync(path.join(assets, name), 'utf8');
 const proxyModule = readAsset('proxy-download.js').replace(/^'use strict';\r?\n/, '');
 const embeddedNet = 'const cfwNet = (function () {\nconst module = { exports: {} };\n' + proxyModule + '\nreturn module.exports;\n})();';
-const embed = (text) => text.split('/*__PROXY_DOWNLOAD__*/').join(embeddedNet);
+const subscriptionModule = readAsset('subscription-convert.js');
+const embed = (text) => text.split('/*__PROXY_DOWNLOAD__*/').join(embeddedNet).split('/*__SUBSCRIPTION_CONVERT__*/').join(subscriptionModule);
 
 // ---- Renderer patches ------------------------------------------------------------------
 // Each rule: [description, regex, replacer]. Identifiers are minified names, so they are captured.
 const rendererRules = [
+  ['Update check: do not contact the removed upstream repository',
+    /(\w+)\(\)\.get\("https:\/\/api\.github\.com\/repos\/Fndroid\/clash_for_windows_pkg\/releases\/latest"\)/g,
+    () => 'Promise.resolve({status:0,data:{}})'],
+  ['Profile download: convert mainstream subscriptions for the old core',
+    /(\w+)\.next=\d+,(\w+)\((\w+),(\w+),!0\);case \d+:if\(\w+=\1\.sent,\w+=(\w+)\.Z\.state\.app\.profiles\.files/g,
+    (m, e, parse, url, body, store) => m.replace(parse + '(' + url + ',' + body + ',!0)', 'window.__cfwConvertSubscription(' + body + ',' + url + ',' + store + '.Z).then(function(c){return ' + parse + '(' + url + ',c,!0)})')],
   ['About/App ads: do not request the remote ad list',
     /(\w+)\(\)\.get\("[^"]*ads_v2\.json[^"]*"\+\(new Date\)\.getTime\(\)\)/g,
     () => 'Promise.resolve({status:0,data:{}})'],
