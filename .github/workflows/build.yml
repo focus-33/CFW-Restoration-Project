@@ -14,10 +14,10 @@ jobs:
     runs-on: windows-2022
     steps:
       - name: Checkout reconstruction workspace
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up Node.js 20
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: '20.19.5'
 
@@ -88,7 +88,7 @@ jobs:
           } finally { $archive.Dispose() }
 
       - name: Upload Windows x64 portable application
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: cfw-0.20.39-windows-x64-portable
           path: dist/cfw-0.20.39-windows-x64-portable.zip
