@@ -1,8 +1,10 @@
 'use strict';
 
 const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
-const { transform, prepare } = require('./assets/multi-ip-hosts');
+const { transform, prepare, activateForService, restore, recover } = require('./assets/multi-ip-hosts');
 
 const original = {
   hosts: {
@@ -40,7 +42,7 @@ assert.throws(() => transform({ hosts: { 'bad domain': ['8.8.8.8'] } }), /Invali
 assert.throws(() => transform({ hosts: { 'empty.example': [] } }), /valid IP addresses/);
 
 let written = null;
-const fakeFs = { writeFileSync(file, content, encoding) { written = { file, content, encoding }; } };
+const fakeFs = { existsSync() { return false; }, writeFileSync(file, content, encoding) { written = { file, content, encoding }; } };
 const fakeYaml = { stringify(value) { return JSON.stringify(value); } };
 const result = prepare('C:/Users/test/.config/clash', original, fakeYaml, fakeFs, path);
 assert.strictEqual(result.hasMulti, true);
@@ -49,4 +51,24 @@ assert.strictEqual(written.file, result.path);
 assert.strictEqual(written.encoding, 'utf8');
 assert.strictEqual(JSON.parse(written.content).hosts['legacy.example'], '192.0.2.10');
 
-console.log('PASS: multi-IP hosts transform, preservation, validation, and runtime-config generation.');
+const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cfw-multi-ip-hosts-'));
+try {
+  const configPath = path.join(tempDir, 'config.yaml');
+  const runtimePath = path.join(tempDir, 'config.cfw-multi-ip.yaml');
+  fs.writeFileSync(configPath, 'user-authored-config', 'utf8');
+  fs.writeFileSync(runtimePath, 'core-compatible-config', 'utf8');
+  const swap = activateForService(tempDir, { hasMulti: true, path: runtimePath }, fs, path);
+  assert.strictEqual(fs.readFileSync(configPath, 'utf8'), 'core-compatible-config');
+  assert.strictEqual(fs.readFileSync(swap.backupPath, 'utf8'), 'user-authored-config');
+  assert.strictEqual(restore(tempDir, swap, fs, path), true);
+  assert.strictEqual(fs.readFileSync(configPath, 'utf8'), 'user-authored-config');
+  assert.strictEqual(fs.existsSync(swap.backupPath), false);
+
+  activateForService(tempDir, { hasMulti: true, path: runtimePath }, fs, path);
+  assert.strictEqual(recover(tempDir, fs, path), true);
+  assert.strictEqual(fs.readFileSync(configPath, 'utf8'), 'user-authored-config');
+} finally {
+  fs.rmSync(tempDir, { recursive: true, force: true });
+}
+
+console.log('PASS: multi-IP hosts transform, preservation, validation, runtime config, service staging, and crash recovery.');
