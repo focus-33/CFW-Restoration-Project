@@ -51,12 +51,25 @@ const rendererRules = [
   ['Multi-IP hosts: transform profile payload before core API submission',
     /le\(\)\.stringify\(Oe\(Oe\(\{\},y\),\{\},\{ipv6:De,"log-level":Ne\}\)\)/g,
     (m) => m.replace('Oe(Oe({},y),{},', 'Oe(Oe({},window.__cfwMultiIpHosts.transform(y).config),{},')],
-  ['Multi-IP hosts: generate a core-compatible config before startup',
+  ['Multi-IP hosts: recover a pending user config backup before loading',
+    /loadConfData:function\(\)\{ee\.info\("load data from general config\.yaml"\);var e=oe\(\)\.join\(this\.clashPath,"config\.yaml"\);/g,
+    (m) => m.replace(';var e=', ';window.__cfwMultiIpHosts.recover(this.clashPath,ie(),oe());var e=')],
+  ['Multi-IP hosts: prepare the original config for core startup',
     /s=e\.confData\["log-level"\],e\.isLocalMode\)\{/g,
-    () => 's=e.confData["log-level"],r=window.__cfwMultiIpHosts.prepare(e.clashPath,e.confData,le(),ie(),oe()),e.isLocalMode||r.hasMulti){'],
-  ['Multi-IP hosts: pass the generated config path to the original core',
+    () => 's=e.confData["log-level"],h=window.__cfwMultiIpHosts.prepare(e.clashPath,e.confData,le(),ie(),oe()),e.isLocalMode){'],
+  ['Multi-IP hosts: stage the generated config for privileged service startup',
+    /return t\.next=20,re\(\)\.post\("http:\/\/127\.0\.0\.1:53000\/start",\{path:e\.devMode\?\(0,ne\.join\)\(process\.cwd\(\),o\):o,cwd:e\.clashPath,silent:"silent"===s\},\{validateStatus:function\(e\)\{return!0\}\}\);/g,
+    (m) => m.replace('return t.next=20,', 'return h&&h.hasMulti&&(h.serviceSwap=window.__cfwMultiIpHosts.activateForService(e.clashPath,h,ie(),oe())),t.next=20,')],
+  ['Multi-IP hosts: restore the original config after the service core is ready',
+    /200===r\.status\?e\.setLogFilePath\(\{path:a\}\):/g,
+    () => '200===r.status?(e.setLogFilePath({path:a}),h&&h.serviceSwap&&window.__cfwMultiIpHosts.restoreWhenReady(e,h.serviceSwap)) :'],
+  ['Multi-IP hosts: restore the original config before local fallback',
+    /ee\.info\("fail to spawn in service mode, fallback to local mode"\),e\.setIsLocalMode\(\{isLocal:!0\}\),e\.spawnClash\(\)/g,
+    (m) => m.replace('e.setIsLocalMode', 'window.__cfwMultiIpHosts.restore(e.clashPath,h&&h.serviceSwap,ie(),oe()),e.setIsLocalMode')],
+  ['Multi-IP hosts: pass the generated config path to local core startup',
     /l=\[\],e\.portableMode&&\(l=\["-d",e\.clashPath\]\),c=J\(\)\.spawn\(o,l,\{windowsHide:!0\}\)/g,
-    (m) => m.replace('c=J().spawn(o,l,', 'r&&r.hasMulti&&l.push("-f",r.path),c=J().spawn(o,l,')],
+    (m) => m.replace('c=J().spawn(o,l,', 'h&&h.hasMulti&&l.push("-f",h.path),c=J().spawn(o,l,')],
+
 ];
 
 function patchRenderer(dir) {
@@ -80,8 +93,12 @@ function patchRenderer(dir) {
   });
   const required = [
     'Multi-IP hosts: transform profile payload before core API submission',
-    'Multi-IP hosts: generate a core-compatible config before startup',
-    'Multi-IP hosts: pass the generated config path to the original core'
+    'Multi-IP hosts: recover a pending user config backup before loading',
+    'Multi-IP hosts: prepare the original config for core startup',
+    'Multi-IP hosts: stage the generated config for privileged service startup',
+    'Multi-IP hosts: restore the original config after the service core is ready',
+    'Multi-IP hosts: restore the original config before local fallback',
+    'Multi-IP hosts: pass the generated config path to local core startup'
   ];
   const missing = required.filter((description) => {
     const index = rendererRules.findIndex((rule) => rule[0] === description);
