@@ -39,6 +39,9 @@ jobs:
         shell: pwsh
         run: .\scripts\verify-recovered-bundles.ps1
 
+      - name: Test multi-IP hosts configuration transformation
+        run: node scripts/test-multi-ip-hosts.mjs
+
       - name: Verify Main/Renderer IPC channel contract
         run: node scripts/verify-electron-ipc.mjs
 
