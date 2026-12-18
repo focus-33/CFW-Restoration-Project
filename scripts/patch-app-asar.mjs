@@ -49,13 +49,13 @@ const rendererRules = [
     /(\w+)\.clashAxiosClient\.put\("\/providers\/rules\/"\.concat\(encodeURIComponent\((\w+)\)\)\)/g,
     (m, vm, name) => 'window.__cfwRuleProviderUpdate(' + vm + ',' + name + ',function(){return ' + m + '})'],
   ['Multi-IP hosts: transform profile payload before core API submission',
-    /le\\(\\)\\.stringify\\(Oe\\(Oe\\(\\{\\},y\\),\\{\\},\\{ipv6:De,"log-level":Ne\\}\\)\\)/g,
+    /le\(\)\.stringify\(Oe\(Oe\(\{\},y\),\{\},\{ipv6:De,"log-level":Ne\}\)\)/g,
     (m) => m.replace('Oe(Oe({},y),{},', 'Oe(Oe({},window.__cfwMultiIpHosts.transform(y).config),{},')],
   ['Multi-IP hosts: generate a core-compatible config before startup',
-    /s=e\\.confData\\["log-level"\\],e\\.isLocalMode\\)\\{/g,
+    /s=e\.confData\["log-level"\],e\.isLocalMode\)\{/g,
     () => 's=e.confData["log-level"],r=window.__cfwMultiIpHosts.prepare(e.clashPath,e.confData,le(),ie(),oe()),e.isLocalMode||r.hasMulti){'],
   ['Multi-IP hosts: pass the generated config path to the original core',
-    /l=\\[\\],e\\.portableMode&&\\(l=\\["-d",e\\.clashPath\\]\\),c=J\\(\\)\\.spawn\\(o,l,\\{windowsHide:!0\\}\\)/g,
+    /l=\[\],e\.portableMode&&\(l=\["-d",e\.clashPath\]\),c=J\(\)\.spawn\(o,l,\{windowsHide:!0\}\)/g,
     (m) => m.replace('c=J().spawn(o,l,', 'r&&r.hasMulti&&l.push("-f",r.path),c=J().spawn(o,l,')],
 ];
 
