@@ -10,6 +10,9 @@
 
   /*__SUBSCRIPTION_CONVERT__*/
 
+  /*__MULTI_IP_HOSTS__*/
+  window.__cfwMultiIpHosts = cfwMultiIpHosts;
+
   // Proxy: the local mixed port of the running core (so traffic follows the user's rules).
   async function localProxy(client) {
     try {
