@@ -46,7 +46,7 @@ const fakeFs = { existsSync() { return false; }, writeFileSync(file, content, en
 const fakeYaml = { stringify(value) { return JSON.stringify(value); } };
 const result = prepare('C:/Users/test/.config/clash', original, fakeYaml, fakeFs, path);
 assert.strictEqual(result.hasMulti, true);
-assert.strictEqual(result.path, 'C:/Users/test/.config/clash/config.cfw-multi-ip.yaml');
+assert.strictEqual(result.path, path.join('C:/Users/test/.config/clash', 'config.cfw-multi-ip.yaml'));
 assert.strictEqual(written.file, result.path);
 assert.strictEqual(written.encoding, 'utf8');
 assert.strictEqual(JSON.parse(written.content).hosts['legacy.example'], '192.0.2.10');
