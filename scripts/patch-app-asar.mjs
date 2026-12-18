@@ -59,7 +59,11 @@ const rendererRules = [
     () => 's=e.confData["log-level"],h=window.__cfwMultiIpHosts.prepare(e.clashPath,e.confData,le(),ie(),oe()),e.isLocalMode){'],
   ['Multi-IP hosts: stage the generated config for privileged service startup',
     /return t\.next=20,re\(\)\.post\("http:\/\/127\.0\.0\.1:53000\/start",\{path:e\.devMode\?\(0,ne\.join\)\(process\.cwd\(\),o\):o,cwd:e\.clashPath,silent:"silent"===s\},\{validateStatus:function\(e\)\{return!0\}\}\);/g,
-    (m) => m.replace('return t.next=20,', 'return h&&h.hasMulti&&(h.serviceSwap=window.__cfwMultiIpHosts.activateForService(e.clashPath,h,ie(),oe())),t.next=20,')],
+    (m) => {
+      const call = m.slice('return t.next=20,'.length).replace(/;$/, '');
+      return 'return h&&h.hasMulti&&(h.serviceSwap=window.__cfwMultiIpHosts.activateForService(e.clashPath,h,ie(),oe())),t.next=20,' +
+        call + '.catch(function(error){window.__cfwMultiIpHosts.restore(e.clashPath,h&&h.serviceSwap,ie(),oe());throw error});';
+    }],
   ['Multi-IP hosts: restore the original config after the service core is ready',
     /200===r\.status\?e\.setLogFilePath\(\{path:a\}\):/g,
     () => '200===r.status?(e.setLogFilePath({path:a}),h&&h.serviceSwap&&window.__cfwMultiIpHosts.restoreWhenReady(e,h.serviceSwap)) :'],
