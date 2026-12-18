@@ -70,6 +70,7 @@ function transform(config) {
  * Write a separate core-only config. The user's config.yaml is never rewritten.
  */
 function prepare(clashPath, config, yaml, fs, path) {
+  recover(clashPath, fs, path);
   const result = transform(config);
   if (!result.changed) return { hasMulti: false, domains: [] };
   const runtimePath = path.join(clashPath, 'config.cfw-multi-ip.yaml');
@@ -77,4 +78,56 @@ function prepare(clashPath, config, yaml, fs, path) {
   return { hasMulti: true, path: runtimePath, domains: result.domains };
 }
 
-module.exports = { transform, prepare };
+function recover(clashPath, fs, path) {
+  const configPath = path.join(clashPath, 'config.yaml');
+  const backupPath = path.join(clashPath, 'config.cfw-multi-ip.original.yaml');
+  if (!fs.existsSync(backupPath)) return false;
+  if (fs.existsSync(configPath)) fs.unlinkSync(configPath);
+  fs.renameSync(backupPath, configPath);
+  return true;
+}
+
+function activateForService(clashPath, prepared, fs, path) {
+  if (!prepared || !prepared.hasMulti) return null;
+  recover(clashPath, fs, path);
+  const configPath = path.join(clashPath, 'config.yaml');
+  const backupPath = path.join(clashPath, 'config.cfw-multi-ip.original.yaml');
+  if (!fs.existsSync(configPath)) throw new Error('Original config.yaml is missing; refusing service-mode activation.');
+  if (fs.existsSync(backupPath)) throw new Error('A previous multi-IP hosts config backup exists and could not be recovered.');
+  fs.renameSync(configPath, backupPath);
+  try {
+    fs.copyFileSync(prepared.path, configPath);
+  } catch (error) {
+    fs.renameSync(backupPath, configPath);
+    throw error;
+  }
+  return { configPath, backupPath };
+}
+
+function restore(clashPath, swap, fs, path) {
+  const state = swap || {
+    configPath: path.join(clashPath, 'config.yaml'),
+    backupPath: path.join(clashPath, 'config.cfw-multi-ip.original.yaml')
+  };
+  if (!fs.existsSync(state.backupPath)) return false;
+  if (fs.existsSync(state.configPath)) fs.unlinkSync(state.configPath);
+  fs.renameSync(state.backupPath, state.configPath);
+  return true;
+}
+
+async function restoreWhenReady(vm, swap) {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    try {
+      await vm.getClashStatus();
+      if (vm.clashMixedPort > 0) {
+        restore(vm.clashPath, swap, require('fs'), require('path'));
+        return true;
+      }
+    } catch (error) { /* keep waiting for the core API */ }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  restore(vm.clashPath, swap, require('fs'), require('path'));
+  return false;
+}
+
+module.exports = { transform, prepare, recover, activateForService, restore, restoreWhenReady };
