@@ -2,7 +2,7 @@
 // Patches an app.asar (the rebuilt one or a third-party original-layout one):
 //   * Main process: GeoIP auto-update bootstrap (package.json "main" is pointed at it)
 //   * Renderer: removes the remote ads, routes manual rule-provider updates through the local proxy
-// Every Renderer patch is reported; a patch that does not match is a warning, not an error.
+// Every Renderer patch is reported; optional legacy patches warn, required multi-IP patches fail closed.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
