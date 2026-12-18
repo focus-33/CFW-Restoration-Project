@@ -14,6 +14,8 @@ hosts:
 
 For the core-facing configuration, CFW removes only the list-valued `dns.google` entry and adds `+.dns.google` to `fallback-filter.domain`. The original scalar entry for `legacy.example` remains unchanged. The matching DNS query is therefore eligible for the user's already-configured fallback resolver; CFW does not configure or modify that resolver.
 
+The IP values in the list are validated as IP literals but are not installed as Premium hosts records. They declare which domains CFW must route to fallback; the actual multi-address DNS answers must already be provided by the fallback resolver (in this setup, dnscrypt-proxy).
+
 At initial startup, CFW writes a separate `config.cfw-multi-ip.yaml`. In local mode, the original core receives this file through its `-f` argument. In privileged Service Mode, CFW temporarily stages the generated content as `config.yaml`, starts the service core using its normal working directory, and restores the original user-authored `config.yaml` after the core's controller API becomes available. A backup is retained during this short startup window and automatically recovered on the next launch if the application exits unexpectedly.
 
 When a profile is applied through the controller API, CFW performs the same transformation on the API payload while retaining the unmodified profile object in the UI state.
