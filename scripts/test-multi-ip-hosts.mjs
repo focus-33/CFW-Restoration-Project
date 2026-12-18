@@ -33,6 +33,9 @@ const unchanged = transform({ hosts: { 'legacy.example': '192.0.2.10' } });
 assert.strictEqual(unchanged.changed, false);
 assert.strictEqual(unchanged.config.hosts['legacy.example'], '192.0.2.10');
 
+const normalized = transform({ hosts: { 'DNS.Google.': ['8.8.8.8'] } });
+assert.deepStrictEqual(normalized.domains, ['dns.google']);
+
 const allMulti = transform({ hosts: { 'v6.example': ['2001:4860:4860::8888', '2001:4860:4860::8844'] } });
 assert.strictEqual(Object.prototype.hasOwnProperty.call(allMulti.config, 'hosts'), false);
 assert.deepStrictEqual(allMulti.config['fallback-filter'].domain, ['+.v6.example']);
