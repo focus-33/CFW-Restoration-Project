@@ -66,10 +66,13 @@ try {
   assert.strictEqual(restore(tempDir, swap, fs, path), true);
   assert.strictEqual(fs.readFileSync(configPath, 'utf8'), 'user-authored-config');
   assert.strictEqual(fs.existsSync(swap.backupPath), false);
+  assert.strictEqual(fs.existsSync(runtimePath), false);
+  fs.writeFileSync(runtimePath, 'core-compatible-config', 'utf8');
 
   activateForService(tempDir, { hasMulti: true, path: runtimePath }, fs, path);
   assert.strictEqual(recover(tempDir, fs, path), true);
   assert.strictEqual(fs.readFileSync(configPath, 'utf8'), 'user-authored-config');
+  assert.strictEqual(fs.existsSync(runtimePath), false);
 } finally {
   fs.rmSync(tempDir, { recursive: true, force: true });
 }
