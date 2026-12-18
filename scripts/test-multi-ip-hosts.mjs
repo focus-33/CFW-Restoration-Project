@@ -1,9 +1,10 @@
-'use strict';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
 
-const assert = require('assert');
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
+const require = createRequire(import.meta.url);
 const { transform, prepare, activateForService, restore, recover } = require('./assets/multi-ip-hosts');
 
 const original = {
