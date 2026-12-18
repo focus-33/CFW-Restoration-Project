@@ -1,0 +1,52 @@
+'use strict';
+
+const assert = require('assert');
+const path = require('path');
+const { transform, prepare } = require('./assets/multi-ip-hosts');
+
+const original = {
+  hosts: {
+    'dns.google': ['8.8.8.8', '8.8.4.4'],
+    'legacy.example': '192.0.2.10'
+  },
+  'fallback-filter': {
+    geoip: true,
+    'geoip-code': 'CN',
+    ipcidr: ['240.0.0.0/4'],
+    domain: ['+.google.com']
+  },
+  dns: { enable: true }
+};
+
+const converted = transform(original);
+assert.strictEqual(converted.changed, true);
+assert.deepStrictEqual(converted.domains, ['dns.google']);
+assert.deepStrictEqual(converted.config.hosts, { 'legacy.example': '192.0.2.10' });
+assert.deepStrictEqual(converted.config['fallback-filter'].domain, ['+.google.com', '+.dns.google']);
+assert.strictEqual(converted.config['fallback-filter'].geoip, true);
+assert.deepStrictEqual(converted.config['fallback-filter'].ipcidr, ['240.0.0.0/4']);
+assert.deepStrictEqual(original.hosts['dns.google'], ['8.8.8.8', '8.8.4.4']);
+
+const unchanged = transform({ hosts: { 'legacy.example': '192.0.2.10' } });
+assert.strictEqual(unchanged.changed, false);
+assert.strictEqual(unchanged.config.hosts['legacy.example'], '192.0.2.10');
+
+const allMulti = transform({ hosts: { 'v6.example': ['2001:4860:4860::8888', '2001:4860:4860::8844'] } });
+assert.strictEqual(Object.prototype.hasOwnProperty.call(allMulti.config, 'hosts'), false);
+assert.deepStrictEqual(allMulti.config['fallback-filter'].domain, ['+.v6.example']);
+
+assert.throws(() => transform({ hosts: { 'bad.example': ['8.8.8.8', 'not-an-ip'] } }), /valid IP addresses/);
+assert.throws(() => transform({ hosts: { 'bad domain': ['8.8.8.8'] } }), /Invalid domain/);
+assert.throws(() => transform({ hosts: { 'empty.example': [] } }), /valid IP addresses/);
+
+let written = null;
+const fakeFs = { writeFileSync(file, content, encoding) { written = { file, content, encoding }; } };
+const fakeYaml = { stringify(value) { return JSON.stringify(value); } };
+const result = prepare('C:/Users/test/.config/clash', original, fakeYaml, fakeFs, path);
+assert.strictEqual(result.hasMulti, true);
+assert.strictEqual(result.path, 'C:/Users/test/.config/clash/config.cfw-multi-ip.yaml');
+assert.strictEqual(written.file, result.path);
+assert.strictEqual(written.encoding, 'utf8');
+assert.strictEqual(JSON.parse(written.content).hosts['legacy.example'], '192.0.2.10');
+
+console.log('PASS: multi-IP hosts transform, preservation, validation, and runtime-config generation.');
