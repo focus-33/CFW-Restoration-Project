@@ -81,10 +81,15 @@ function prepare(clashPath, config, yaml, fs, path) {
 function recover(clashPath, fs, path) {
   const configPath = path.join(clashPath, 'config.yaml');
   const backupPath = path.join(clashPath, 'config.cfw-multi-ip.original.yaml');
-  if (!fs.existsSync(backupPath)) return false;
-  if (fs.existsSync(configPath)) fs.unlinkSync(configPath);
-  fs.renameSync(backupPath, configPath);
-  return true;
+  const runtimePath = path.join(clashPath, 'config.cfw-multi-ip.yaml');
+  let restored = false;
+  if (fs.existsSync(backupPath)) {
+    if (fs.existsSync(configPath)) fs.unlinkSync(configPath);
+    fs.renameSync(backupPath, configPath);
+    restored = true;
+  }
+  if (fs.existsSync(runtimePath)) fs.unlinkSync(runtimePath);
+  return restored;
 }
 
 function activateForService(clashPath, prepared, fs, path) {
@@ -112,6 +117,8 @@ function restore(clashPath, swap, fs, path) {
   if (!fs.existsSync(state.backupPath)) return false;
   if (fs.existsSync(state.configPath)) fs.unlinkSync(state.configPath);
   fs.renameSync(state.backupPath, state.configPath);
+  const runtimePath = path.join(clashPath, 'config.cfw-multi-ip.yaml');
+  if (fs.existsSync(runtimePath)) fs.unlinkSync(runtimePath);
   return true;
 }
 
