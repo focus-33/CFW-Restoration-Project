@@ -132,6 +132,11 @@ if (Test-Path -LiteralPath $staticDestination) { Remove-Item -LiteralPath $stati
 Copy-Item -LiteralPath $sourceStatic -Destination $staticDestination -Recurse -Force
 $coreExecutable = Join-Path $staticDestination 'files\win\x64\clash-win64.exe'
 if (!(Test-Path -LiteralPath $coreExecutable -PathType Leaf)) { throw 'Clash Core was not copied into the portable application.' }
+$coreHelp = (& $coreExecutable -h 2>&1 | Out-String)
+if ($LASTEXITCODE -ne 0 -or $coreHelp -notmatch '(?m)-f\s+string') {
+    throw 'The restored original Premium binary does not expose the expected -f configuration-file option; refusing to package multi-IP hosts support.'
+}
+Write-Host 'Verified original Premium CLI supports -f configuration-file selection.'
 # Use the original application icon: copy the icon resources from the original release's executable.
 $iconApplied = $false
 $originalExe = Get-ChildItem -LiteralPath $releaseExtract -Recurse -File -Filter 'Clash for Windows.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
