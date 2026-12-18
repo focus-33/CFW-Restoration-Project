@@ -23,7 +23,9 @@ const readAsset = (name) => fs.readFileSync(path.join(assets, name), 'utf8');
 const proxyModule = readAsset('proxy-download.js').replace(/^'use strict';\r?\n/, '');
 const embeddedNet = 'const cfwNet = (function () {\nconst module = { exports: {} };\n' + proxyModule + '\nreturn module.exports;\n})();';
 const subscriptionModule = readAsset('subscription-convert.js');
-const embed = (text) => text.split('/*__PROXY_DOWNLOAD__*/').join(embeddedNet).split('/*__SUBSCRIPTION_CONVERT__*/').join(subscriptionModule);
+const multiIpModule = readAsset('multi-ip-hosts.js');
+const embeddedMultiIp = 'const cfwMultiIpHosts = (function () {\nconst module = { exports: {} };\n(function (module, exports, require) {\n' + multiIpModule + '\n})(module, module.exports, require);\nreturn module.exports;\n})();';
+const embed = (text) => text.split('/*__PROXY_DOWNLOAD__*/').join(embeddedNet).split('/*__SUBSCRIPTION_CONVERT__*/').join(subscriptionModule).split('/*__MULTI_IP_HOSTS__*/').join(embeddedMultiIp);
 
 // ---- Renderer patches ------------------------------------------------------------------
 // Each rule: [description, regex, replacer]. Identifiers are minified names, so they are captured.
@@ -46,6 +48,15 @@ const rendererRules = [
   ['Rules page: RULE-SET click update via proxy',
     /(\w+)\.clashAxiosClient\.put\("\/providers\/rules\/"\.concat\(encodeURIComponent\((\w+)\)\)\)/g,
     (m, vm, name) => 'window.__cfwRuleProviderUpdate(' + vm + ',' + name + ',function(){return ' + m + '})'],
+  ['Multi-IP hosts: transform profile payload before core API submission',
+    /le\\(\\)\\.stringify\\(Oe\\(Oe\\(\\{\\},y\\),\\{\\},\\{ipv6:De,"log-level":Ne\\}\\)\\)/g,
+    (m) => m.replace('Oe(Oe({},y),{},', 'Oe(Oe({},window.__cfwMultiIpHosts.transform(y).config),{},')],
+  ['Multi-IP hosts: generate a core-compatible config before startup',
+    /s=e\\.confData\\["log-level"\\],e\\.isLocalMode\\)\\{/g,
+    () => 's=e.confData["log-level"],r=window.__cfwMultiIpHosts.prepare(e.clashPath,e.confData,le(),ie(),oe()),e.isLocalMode||r.hasMulti){'],
+  ['Multi-IP hosts: pass the generated config path to the original core',
+    /l=\\[\\],e\\.portableMode&&\\(l=\\["-d",e\\.clashPath\\]\\),c=J\\(\\)\\.spawn\\(o,l,\\{windowsHide:!0\\}\\)/g,
+    (m) => m.replace('c=J().spawn(o,l,', 'r&&r.hasMulti&&l.push("-f",r.path),c=J().spawn(o,l,')],
 ];
 
 function patchRenderer(dir) {
@@ -67,6 +78,16 @@ function patchRenderer(dir) {
   rendererRules.forEach(([description], index) => {
     console.log((counts[index] > 0 ? 'PATCHED ' : 'WARNING: NOT MATCHED ') + '[' + counts[index] + '] ' + description);
   });
+  const required = [
+    'Multi-IP hosts: transform profile payload before core API submission',
+    'Multi-IP hosts: generate a core-compatible config before startup',
+    'Multi-IP hosts: pass the generated config path to the original core'
+  ];
+  const missing = required.filter((description) => {
+    const index = rendererRules.findIndex((rule) => rule[0] === description);
+    return index < 0 || counts[index] !== 1;
+  });
+  if (missing.length) throw new Error('Required multi-IP hosts Renderer patch did not match exactly once: ' + missing.join('; '));
   // Diagnostics: other possible ad text that the rules above do not cover.
   const bundle = path.join(dir, 'renderer.js');
   if (fs.existsSync(bundle)) {
