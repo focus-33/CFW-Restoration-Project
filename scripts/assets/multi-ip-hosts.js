@@ -8,7 +8,7 @@ function isObject(value) {
 
 function normalizeDomain(value) {
   if (typeof value !== 'string') return null;
-  const domain = value.trim().replace(/\\.$/, '').toLowerCase();
+  const domain = value.trim().replace(/\.$/, '').toLowerCase();
   if (!domain || domain.length > 253 || net.isIP(domain)) return null;
   const labels = domain.split('.');
   if (labels.some((label) => !label || label.length > 63 ||
