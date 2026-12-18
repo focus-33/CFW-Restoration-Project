@@ -1,7 +1,8 @@
 // Usage: node scripts/patch-app-asar.mjs <input app.asar> <output app.asar> <unpack-node|inline>
 // Patches an app.asar (the rebuilt one or a third-party original-layout one):
 //   * Main process: GeoIP auto-update bootstrap (package.json "main" is pointed at it)
-//   * Renderer: removes the remote ads, routes manual rule-provider updates through the local proxy
+//   * Renderer: removes the remote ads and the update check, routes manual rule-provider updates through the
+//     local proxy, converts mainstream subscriptions, and supports multi-IP `hosts`
 // Every Renderer patch is reported; a patch that does not match is a warning, not an error.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -23,7 +24,11 @@ const readAsset = (name) => fs.readFileSync(path.join(assets, name), 'utf8');
 const proxyModule = readAsset('proxy-download.js').replace(/^'use strict';\r?\n/, '');
 const embeddedNet = 'const cfwNet = (function () {\nconst module = { exports: {} };\n' + proxyModule + '\nreturn module.exports;\n})();';
 const subscriptionModule = readAsset('subscription-convert.js');
-const embed = (text) => text.split('/*__PROXY_DOWNLOAD__*/').join(embeddedNet).split('/*__SUBSCRIPTION_CONVERT__*/').join(subscriptionModule);
+const hostsModule = readAsset('hosts-dns.js');
+const embed = (text) => text
+  .split('/*__PROXY_DOWNLOAD__*/').join(embeddedNet)
+  .split('/*__SUBSCRIPTION_CONVERT__*/').join(subscriptionModule)
+  .split('/*__HOSTS_DNS__*/').join(hostsModule);
 
 // ---- Renderer patches ------------------------------------------------------------------
 // Each rule: [description, regex, replacer]. Identifiers are minified names, so they are captured.
@@ -34,6 +39,9 @@ const rendererRules = [
   ['Profile download: convert mainstream subscriptions for the old core',
     /(\w+)\.next=\d+,(\w+)\((\w+),(\w+),!0\);case \d+:if\(\w+=\1\.sent,\w+=(\w+)\.Z\.state\.app\.profiles\.files/g,
     (m, e, parse, url, body, store) => m.replace(parse + '(' + url + ',' + body + ',!0)', 'window.__cfwConvertSubscription(' + body + ',' + url + ',' + store + '.Z).then(function(c){return ' + parse + '(' + url + ',c,!0)})')],
+  ['Config apply: multi-IP hosts support',
+    /\{payload:(\w+)\(\)\.stringify\((\w+\(\w+\(\{\},\w+\),\{\},\{ipv6:\w+,"log-level":\w+\}\))\)\}/g,
+    (m, yaml, expr) => '{payload:' + yaml + '().stringify(window.__cfwPrepareHosts(' + expr + '))}'],
   ['About/App ads: do not request the remote ad list',
     /(\w+)\(\)\.get\("[^"]*ads_v2\.json[^"]*"\+\(new Date\)\.getTime\(\)\)/g,
     () => 'Promise.resolve({status:0,data:{}})'],

@@ -1,6 +1,7 @@
 // Injected at the top of renderer.js by scripts/patch-app-asar.mjs; not part of the original CFW payload.
 //  * window.__cfwRuleProviderUpdate: manual rule-provider update through the local proxy (Providers / Rules pages)
 //  * window.__cfwConvertSubscription: converts a downloaded subscription into a profile the old core can load
+//  * window.__cfwPrepareHosts: multi-IP `hosts` support (see hosts-dns.js)
 (function () {
   var nodeRequire = window.require;
   if (typeof nodeRequire !== 'function') return;
@@ -9,6 +10,8 @@
   /*__PROXY_DOWNLOAD__*/
 
   /*__SUBSCRIPTION_CONVERT__*/
+
+  /*__HOSTS_DNS__*/
 
   // Proxy: the local mixed port of the running core (so traffic follows the user's rules).
   async function localProxy(client) {
@@ -105,6 +108,18 @@
     } catch (e) {
       console.error('[subscription-convert] skipped:', e);
       return text;
+    }
+  };
+
+  // Multi-IP hosts: the responder starts with the app; the config is rewritten right before it is sent to the core.
+  var hostsDns = createHostsDns({ dgram: nodeRequire('dgram'), net: nodeRequire('net'), log: console });
+  hostsDns.start();
+  window.__cfwPrepareHosts = function (config) {
+    try {
+      return hostsDns.prepare(config);
+    } catch (e) {
+      console.error('[hosts-dns] skipped:', e);
+      return config;
     }
   };
 })();
