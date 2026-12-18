@@ -94,7 +94,6 @@ function recover(clashPath, fs, path) {
 
 function activateForService(clashPath, prepared, fs, path) {
   if (!prepared || !prepared.hasMulti) return null;
-  recover(clashPath, fs, path);
   const configPath = path.join(clashPath, 'config.yaml');
   const backupPath = path.join(clashPath, 'config.cfw-multi-ip.original.yaml');
   if (!fs.existsSync(configPath)) throw new Error('Original config.yaml is missing; refusing service-mode activation.');
