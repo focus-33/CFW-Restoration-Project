@@ -1,0 +1,208 @@
+port: 7890
+mode: rule
+ipv6: false
+log-level: info
+hosts:
+
+  dns.google: [8.8.8.8, 8.8.4.4]
+
+  +.iopq.net:
+
+    - 104.21.34.52
+
+    - 172.67.198.141
+  doh.pub: 1.12.12.12
+  +.chatgpt.com: 192.0.2.0
+  dns.alidns.com: 223.5.5.5
+  dns.twnic.tw: 101.101.101.101
+  +.pincong.rocks: 198.51.100.0
+  time.windows.com: 52.231.114.183
+  cdn.platform.openai.com: 104.18.33.45
+dns:
+  enable: true
+  ipv6: false
+  use-hosts: true
+  use-system-hosts: false
+  listen: 127.0.0.1:53
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.0/16
+  fake-ip-filter:
+    - '+.stun.*.*'
+    - '*.msftncsi.com'
+    - '*.microsoft.com'
+    - 'time.windows.com'
+  nameserver:
+    - https://doh.pub/dns-query
+    - https://dns.alidns.com/dns-query
+  fallback:
+    - 127.0.0.1:5356
+  fallback-filter:
+    geoip: true
+    geoip-code: CN
+    ipcidr:
+      - 240.0.0.0/4
+    domain:
+      - "+.claude.ai"
+      - "+.github.com"
+      - "+.openai.com"
+      - "+.google.com"
+      - "+.youtube.com"
+      - "+.chatgpt.com"
+      - "+.anthropic.com"
+      - "+.googleapis.com"
+      - "+.googlevideo.com"
+tun:
+  enable: true
+  stack: system
+  auto-route: true
+  auto-detect-interface: true
+  dns-hijack:
+    - any:53
+  udp: false
+proxies:
+  - name:
+    server:
+    port: 443
+    client-fingerprint: chrome
+    type: vless
+    uuid:
+    tls: true
+    udp: false
+    skip-cert-verify: false
+    servername:
+    network: ws
+    ws-opts:
+      path: /?ed=2048
+      headers:
+        Host:
+
+proxy-groups:
+  - name: 🔰 节点选择
+    type: select
+    proxies:
+      - ⚖️ 负载均衡
+      - DIRECT
+  - name: ⚖️ 负载均衡
+    type: load-balance
+    url: http://www.gstatic.com/generate_204
+    interval: 3600
+    strategy: round-robin
+    proxies:
+
+  - name: 🎯 全球直连
+    type: select
+    proxies:
+      - DIRECT
+
+  - name: 🛑 全球拦截
+    type: select
+    proxies:
+      - REJECT
+
+  - name: 🐟 漏网之鱼
+    type: select
+    proxies:
+      - ⚖️ 负载均衡
+      - DIRECT
+
+rule-providers:
+  reject:
+    type: http
+    behavior: domain
+    url: "https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/reject.txt"
+    path: ./ruleset/reject.yaml
+    interval: 86400
+  proxy:
+    type: http
+    behavior: domain
+    url: "https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/proxy.txt"
+    path: ./ruleset/proxy.yaml
+    interval: 86400
+  direct:
+    type: http
+    behavior: domain
+    url: "https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/direct.txt"
+    path: ./ruleset/direct.yaml
+    interval: 86400
+rules:
+  - IP-CIDR,8.8.8.8/32,🔰 节点选择,no-resolve
+  - IP-CIDR,192.0.2.0/32,🔰 节点选择,no-resolve
+  - IP-CIDR,1.12.12.12/32,🎯 全球直连,no-resolve
+  - IP-CIDR,223.5.5.5/32, 🎯 全球直连,no-resolve
+  - IP-CIDR,203.0.113.0/32,🔰 节点选择,no-resolve
+  - IP-CIDR,104.21.34.52/32,🔰 节点选择,no-resolve
+  - IP-CIDR,198.51.100.0/32,🔰 节点选择,no-resolve
+  - IP-CIDR,119.29.29.29/32,🎯 全球直连,no-resolve
+  - IP-CIDR,104.18.33.45/32,🔰 节点选择,no-resolve
+  - IP-CIDR,172.67.198.141/32,🔰 节点选择,no-resolve
+  - IP-CIDR,52.231.114.183/32,🎯 全球直连,no-resolve
+  - IP-CIDR,101.101.101.101/32,🔰 节点选择,no-resolve
+# 广告拦截
+  - RULE-SET,reject,🛑 全球拦截
+  - DOMAIN,cmp.inmobi.com,🛑 全球拦截
+  - DOMAIN-SUFFIX,tool.lu,🛑 全球拦截
+  - DOMAIN-SUFFIX,iopq.com,🛑 全球拦截
+  - DOMAIN-SUFFIX,361qq.cn,🛑 全球拦截
+  - DOMAIN-SUFFIX,ipip5.com,🛑 全球拦截
+  - DOMAIN,ipv6.testipv6.cn,🛑 全球拦截
+  - DOMAIN,stats.v2core.com,🛑 全球拦截
+  - DOMAIN,ipv6.msftncsi.com,🛑 全球拦截
+  - DOMAIN-SUFFIX,changanfc.com,🛑 全球拦截
+  - DOMAIN,update.googleapis.com,🛑 全球拦截
+  - DOMAIN,localhost.ptlogin2.qq.com,🛑 全球拦截
+  - DOMAIN-SUFFIX,busuanzi.icodeq.com,🛑 全球拦截
+# 需要直连的域名
+  - DOMAIN,code.icoa.vip,🎯 全球直连
+  - DOMAIN-SUFFIX,linux.do,🎯 全球直连
+  - DOMAIN-SUFFIX,soso.com,🎯 全球直连
+  - DOMAIN,time.windows.com,🎯 全球直连
+  - DOMAIN-SUFFIX,tianqi.com,🎯 全球直连
+  - DOMAIN-SUFFIX,cloudns.net,🎯 全球直连
+  - DOMAIN-SUFFIX,codevian.com,🎯 全球直连
+  - DOMAIN-SUFFIX,liteapks.com,🎯 全球直连
+  - DOMAIN-SUFFIX,msftncsi.com,🎯 全球直连
+  - DOMAIN-SUFFIX,rexuexia.com,🎯 全球直连
+  - DOMAIN-SUFFIX,microsoft.com,🎯 全球直连
+  - DOMAIN-SUFFIX,nexusmods.com,🎯 全球直连
+  - DOMAIN-SUFFIX,oceansaver.in,🎯 全球直连
+  - DOMAIN-SUFFIX,whatsmydns.net,🎯 全球直连
+  - DOMAIN-SUFFIX,whatsmydns.net,🎯 全球直连
+  - DOMAIN-SUFFIX,scamalytics.com,🎯 全球直连
+  - DOMAIN-SUFFIX,file.apkdone.io,🎯 全球直连
+  - DOMAIN-SUFFIX,wangyoudanji.com,🎯 全球直连
+  - DOMAIN-SUFFIX,tianqistatic.com,🎯 全球直连
+  - DOMAIN-SUFFIX,xda-developers.com,🎯 全球直连
+  - DOMAIN-SUFFIX,hybrid-analysis.com,🎯 全球直连
+  # 藏宝湾
+  - DOMAIN,imgs.freeimg.cn,🎯 全球直连
+  - DOMAIN-SUFFIX,laowb.com,🎯 全球直连
+# 新添加的域名
+  - DOMAIN,www.gstatic.com,🎯 全球直连  # 谷歌静态分发 图片
+  - DOMAIN,fonts.gstatic.com,🎯 全球直连  # 谷歌静态分发 字体
+# 需要代理域名
+  - DOMAIN,i.ytimg.com,🔰 节点选择
+  - DOMAIN,dns.icoa.cn,🔰 节点选择
+  - DOMAIN-SUFFIX,x.com,🔰 节点选择
+  - DOMAIN,my.dnshe.com,🔰 节点选择
+  - DOMAIN,instant.page,🔰 节点选择
+  - DOMAIN-KEYWORD,google,🔰 节点选择
+  - DOMAIN-KEYWORD,github,🔰 节点选择
+  - DOMAIN-KEYWORD,youtube,🔰 节点选择
+  - DOMAIN-SUFFIX,yt2k.com,🔰 节点选择
+  - DOMAIN-KEYWORD,chatgpt,🔰 节点选择
+  - DOMAIN-SUFFIX,v2ex.com,🔰 节点选择
+  - DOMAIN-SUFFIX,cfmem.com,🔰 节点选择
+  - DOMAIN-KEYWORD,dnshe.com,🔰 节点选择
+  - DOMAIN-SUFFIX,disqus.com,🔰 节点选择
+  - DOMAIN-SUFFIX,gstatic.com,🔰 节点选择
+  - DOMAIN-SUFFIX,nodebuf.com,🔰 节点选择
+  - DOMAIN-SUFFIX,kstore.space,🔰 节点选择
+  - DOMAIN-SUFFIX,pincong.rocks,🔰 节点选择
+  - DOMAIN-SUFFIX,apkmirror.com,🔰 节点选择
+  - DOMAIN-SUFFIX,googleapis.com,🔰 节点选择
+  - DOMAIN-KEYWORD,cloudflare.com,🔰 节点选择
+  - DOMAIN-SUFFIX,googlevideo.com,🔰 节点选择
+# 下面是标准定义
+  - RULE-SET,proxy,🔰 节点选择
+  - RULE-SET,direct,🎯 全球直连
+  - MATCH,🐟 漏网之鱼

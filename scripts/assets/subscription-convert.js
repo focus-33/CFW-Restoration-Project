@@ -1,8 +1,10 @@
-// Converts mainstream subscriptions into a configuration the bundled (2023.08) Clash Premium core can load.
-// Embedded into the Renderer helper by scripts/patch-app-asar.mjs. Pure logic: all I/O goes through `deps`.
+// Converts mainstream subscriptions for the bundled (2023.08) Clash Premium core. Embedded into the Renderer
+// helper by scripts/patch-app-asar.mjs. Pure logic: all I/O goes through `deps`.
 //   deps.yaml                      yaml module (parse/stringify)
-//   deps.fetchRuleFile(url)        -> Promise<Buffer|null>
-//   deps.saveRuleFile(name, text)  -> relative path usable as a file provider "path"
+//   deps.template                  optional: text of a user template. When present the subscription is only used
+//                                  as a node source (see convertWithTemplate); otherwise the generic conversion runs.
+//   deps.fetchRuleFile(url)        -> Promise<Buffer|null>      (generic mode only)
+//   deps.saveRuleFile(name, text)  -> relative path             (generic mode only)
 // Evidence for what the core supports (binary-confirmed from the original clash-win64.exe):
 //   outbounds: direct, reject, http, socks5, ss, ssr, snell, trojan, vless, vmess, wireguard
 //   vless/vmess transports: tcp, http, ws, h2, grpc (+tls); no flow/xtls, no reality, no fingerprint, no xudp tags
@@ -226,7 +228,106 @@ function createSubscriptionConverter(deps) {
     return { proxies: proxies, dropped: dropped };
   }
 
-  // ---- Clash YAML sanitizing ---------------------------------------------------------------------
+  // ---- Template mode -------------------------------------------------------------------------------
+  // The template is the user's own full config. Only its `proxies:` block (one node used as a pattern) and the
+  // first empty `proxies:` list of a proxy group (the load-balance group) are filled in; everything else,
+  // including comments and formatting, is kept byte for byte.
+  function q(value) { return JSON.stringify(String(value)); }
+
+  // A subscription node that fits the template's node shape: VLESS over WebSocket with TLS.
+  function toTemplateNode(p) {
+    if (!isObject(p) || lower(p.type) !== 'vless' || !p.name || !p.server || !p.uuid) return null;
+    if (lower(p.network) !== 'ws') return null;
+    if (!(p.tls === true || lower(p.tls) === 'true')) return null;
+    if (p.flow || p['reality-opts'] || (p.encryption && lower(p.encryption) !== 'none')) return null;
+    var ws = isObject(p['ws-opts']) ? p['ws-opts'] : {};
+    if (ws['v2ray-http-upgrade']) return null;
+    var headers = isObject(ws.headers) ? ws.headers : {};
+    var host = headers.Host || headers.host || '';
+    var servername = p.servername || p.sni || host || p.server;
+    return { name: String(p.name), server: String(p.server), port: Number(p.port) || 0, uuid: String(p.uuid), servername: String(servername), host: String(host || servername), path: ws.path ? String(ws.path) : '' };
+  }
+
+  function fillLine(line, node) {
+    var m;
+    if ((m = /^(\s*(?:-\s+)?name:)[ \t]*(?:#.*)?$/.exec(line))) return m[1] + ' ' + q(node.name);
+    if ((m = /^(\s*server:)[ \t]*(?:#.*)?$/.exec(line))) return m[1] + ' ' + q(node.server);
+    if ((m = /^(\s*port:)[ \t]*\d*[ \t]*(?:#.*)?$/.exec(line)) && node.port) return m[1] + ' ' + node.port;
+    if ((m = /^(\s*uuid:)[ \t]*(?:#.*)?$/.exec(line))) return m[1] + ' ' + q(node.uuid);
+    if ((m = /^(\s*servername:)[ \t]*(?:#.*)?$/.exec(line))) return m[1] + ' ' + q(node.servername);
+    if ((m = /^(\s*Host:)[ \t]*(?:#.*)?$/.exec(line))) return m[1] + ' ' + q(node.host);
+    if ((m = /^(\s*path:)[ \t]*\S.*$/.exec(line)) && node.path) return m[1] + ' ' + q(node.path);
+    return line;
+  }
+
+  function generateFromTemplate(templateText, nodes) {
+    var lines = String(templateText).split(/\r?\n/);
+    var start = -1, end = lines.length, i;
+    for (i = 0; i < lines.length; i++) { if (/^proxies:[ \t]*(#.*)?$/.test(lines[i])) { start = i; break; } }
+    if (start < 0) throw new Error('template has no top-level "proxies:" block');
+    for (i = start + 1; i < lines.length; i++) { if (/^[^\s#]/.test(lines[i])) { end = i; break; } }
+    var block = lines.slice(start + 1, end);
+    while (block.length && !block[block.length - 1].trim()) block.pop();
+    if (!block.some(function (l) { return /^\s*-\s+name:/.test(l); })) throw new Error('template "proxies:" block has no node pattern');
+
+    // unique names
+    var taken = {};
+    nodes.forEach(function (n) {
+      var base = n.name, k = 2;
+      while (taken[n.name]) n.name = base + ' ' + (k++);
+      taken[n.name] = true;
+    });
+
+    var generated = [];
+    nodes.forEach(function (n) { block.forEach(function (l) { generated.push(fillLine(l, n)); }); });
+    var head = nodes.length ? lines.slice(0, start + 1) : lines.slice(0, start).concat(['proxies: []']);
+    var tail = lines.slice(end);
+    var tailStart = head.length + generated.length + (nodes.length ? 1 : 0);
+    var out = head.concat(generated, nodes.length ? [''] : [], tail);
+
+    // first empty `proxies:` list of a proxy group
+    var groups = -1;
+    for (i = tailStart; i < out.length; i++) { if (/^proxy-groups:/.test(out[i])) { groups = i; break; } }
+    var inserted = false;
+    for (i = groups < 0 ? tailStart : groups; i < out.length && !inserted; i++) {
+      var m = /^(\s+)proxies:[ \t]*(#.*)?$/.exec(out[i]);
+      if (!m) continue;
+      var j = i + 1;
+      while (j < out.length && !out[j].trim()) j++;
+      var next = j < out.length ? /^(\s*)-\s/.exec(out[j]) : null;
+      if (next && next[1].length > m[1].length) continue; // already has items
+      var names = nodes.length ? nodes.map(function (n) { return m[1] + '  - ' + q(n.name); }) : [m[1] + '  - DIRECT'];
+      Array.prototype.splice.apply(out, [i + 1, 0].concat(names));
+      inserted = true;
+    }
+    return { text: out.join('\n'), groupFilled: inserted };
+  }
+
+  async function convertWithTemplate(text) {
+    var report = { source: 'template', nodes: 0, skipped: 0, note: '', droppedProxies: [], droppedProxyReasons: {}, droppedRules: 0, droppedGroups: [], convertedProviders: [], droppedProviders: [] };
+    var proxies = null;
+    var doc = null;
+    try { doc = yaml.parse(String(text), { merge: true }); } catch (e) { doc = null; }
+    if (isObject(doc) && Array.isArray(doc.proxies)) {
+      proxies = doc.proxies;
+    } else {
+      var list = parseUriList(text);
+      if (list) {
+        proxies = list.proxies;
+        Object.keys(list.dropped).forEach(function (k) { report.skipped += list.dropped[k]; });
+      }
+    }
+    if (!proxies) return { text: text, changed: false, report: report };
+    var nodes = [];
+    proxies.forEach(function (p) { var n = toTemplateNode(p); if (n) nodes.push(n); else report.skipped++; });
+    report.nodes = nodes.length;
+    var result = generateFromTemplate(deps.template, nodes);
+    if (!nodes.length) report.note = 'the subscription has no node that fits the template (vless + ws + tls); the load-balance group only contains DIRECT';
+    if (!result.groupFilled) report.note = (report.note ? report.note + '; ' : '') + 'no empty "proxies:" list was found in the template, so the nodes are not listed in a group';
+    return { text: result.text, changed: true, report: report };
+  }
+
+  // ---- Clash YAML sanitizing (generic mode) --------------------------------------------------------
   // Returns a reason string when the core cannot use the proxy, otherwise null.
   function proxyProblem(p) {
     if (!isObject(p) || !p.name || !p.server || !p.port) return 'incomplete';
@@ -355,6 +456,7 @@ function createSubscriptionConverter(deps) {
 
   // Main entry. Returns { text, changed, report }.
   async function convert(text) {
+    if (deps.template) return convertWithTemplate(text);
     var report = { source: 'yaml', droppedProxies: [], droppedProxyReasons: {}, droppedRules: 0, droppedGroups: [], convertedProviders: [], droppedProviders: [], note: '' };
     var doc = null;
     try { doc = yaml.parse(String(text), { merge: true }); } catch (e) { doc = null; }
@@ -377,11 +479,10 @@ function createSubscriptionConverter(deps) {
       if (Array.isArray(doc.proxies)) doc.proxies = kept;
       var proxyNames = kept.map(function (p) { return p.name; });
 
-      var removedProviders = await convertRuleProviders(doc, report);
+      await convertRuleProviders(doc, report);
       if (report.convertedProviders.length || report.droppedProviders.length) changed = true;
 
       var groups = Array.isArray(doc['proxy-groups']) ? doc['proxy-groups'] : [];
-      var groupNames = groups.map(function (g) { return g && g.name; });
       var survivors = groups.filter(function (g) {
         if (!isObject(g) || GROUP_TYPES.indexOf(lower(g.type)) < 0) { if (g && g.name) report.droppedGroups.push(g.name); changed = true; return false; }
         return true;
@@ -418,6 +519,12 @@ function createSubscriptionConverter(deps) {
   }
 
   function summary(report) {
+    if (report.source === 'template') {
+      var s = report.nodes + ' node(s) written into the template';
+      if (report.skipped) s += ', ' + report.skipped + ' skipped (not vless + ws + tls)';
+      if (report.note) s += '; ' + report.note;
+      return s;
+    }
     var bits = [];
     if (report.source === 'uri-list') bits.push('converted a subscription link list to a Clash profile');
     if (report.droppedProxies.length) bits.push('dropped ' + report.droppedProxies.length + ' node(s) the old core cannot run');
@@ -429,5 +536,5 @@ function createSubscriptionConverter(deps) {
     return bits.join('; ');
   }
 
-  return { convert: convert, convertRuleText: convertRuleText, summary: summary, parseUriList: parseUriList };
+  return { convert: convert, convertRuleText: convertRuleText, summary: summary, parseUriList: parseUriList, generateFromTemplate: generateFromTemplate, toTemplateNode: toTemplateNode };
 }
