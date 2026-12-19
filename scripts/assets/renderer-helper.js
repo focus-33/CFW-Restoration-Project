@@ -111,16 +111,23 @@
     }
   };
 
-  // Multi-IP hosts: the responder starts with the app; the config is rewritten right before it is sent to the core.
-  var hostsDns = createHostsDns({ dgram: nodeRequire('dgram'), net: nodeRequire('net'), log: console });
-  hostsDns.start();
-
-  // Diagnostics: one line per event (helper load, profile apply, PUT /configs). File: %TEMP%\cfw-hosts-debug.log
-  var debugFile = nodeRequire('path').join(nodeRequire('os').tmpdir(), 'cfw-hosts-debug.log');
-  function dbg(message) {
-    try { nodeRequire('fs').appendFileSync(debugFile, new Date().toISOString() + ' ' + message + '\n'); } catch (e) { /* ignore */ }
+  // ---- Multi-IP hosts ---------------------------------------------------------------------------
+  // The responder starts with the app; the config is rewritten right before it is sent to the core.
+  // Everything here is guarded so that a failure can never leave window.__cfwPrepareHosts undefined, and so that
+  // the user is told (once per session) what happened.
+  var sessionNotices = {};
+  function notifyOnce(key, title, body) {
+    if (sessionNotices[key]) return;
+    sessionNotices[key] = true;
+    try { if (typeof Notification === 'function') new Notification(title, { body: body }); } catch (e) { /* ignore */ }
   }
-  dbg('helper loaded (hosts-dns responder port: ' + (hostsDns.getPort() || 'starting') + ')');
+
+  // Diagnostics: one line per event. File: %TEMP%\cfw-hosts-debug.log
+  var debugFile = null;
+  try { debugFile = nodeRequire('path').join(nodeRequire('os').tmpdir(), 'cfw-hosts-debug.log'); } catch (e) { /* ignore */ }
+  function dbg(message) {
+    try { if (debugFile) nodeRequire('fs').appendFileSync(debugFile, new Date().toISOString() + ' ' + message + '\n'); } catch (e) { /* ignore */ }
+  }
   function describeHosts(config) {
     try {
       var h = config && config.hosts;
@@ -129,16 +136,32 @@
     } catch (e) { return 'describe failed'; }
   }
 
+  var hostsDns = null;
+  var hostsInitError = null;
+  var netModule = null;
+  var dgramModule = null;
+  try { netModule = nodeRequire('net'); } catch (e) { hostsInitError = e; }
+  try { dgramModule = nodeRequire('dgram'); } catch (e) { hostsInitError = e; }
+  try {
+    hostsDns = createHostsDns({ dgram: dgramModule, net: netModule || { isIP: function (v) { return /^\d{1,3}(\.\d{1,3}){3}$/.test(v) ? 4 : (/:/.test(v) ? 6 : 0); } }, log: console });
+    hostsDns.start();
+  } catch (e) {
+    hostsInitError = e;
+  }
+  dbg('helper loaded; responder: ' + (hostsDns ? (hostsDns.getPort() || 'starting') : 'unavailable') + (hostsInitError ? '; init error: ' + (hostsInitError.stack || hostsInitError) : ''));
+  if (hostsInitError) notifyOnce('init', 'Multi-IP hosts unavailable', String(hostsInitError.message || hostsInitError));
+
   // Layer 1: called from the patched "apply profile" code.
   window.__cfwPrepareHosts = function (config) {
     try {
       var before = describeHosts(config);
-      var out = hostsDns.prepare(config);
+      var out = hostsDns ? hostsDns.prepare(config) : config;
       dbg('layer 1 called: ' + before + (/list/.test(before) ? '  =>  ' + describeHosts(out) : ''));
+      if (/list/.test(before) && out !== config) notifyOnce('converted', 'hosts: multi-IP entries converted', 'List-style hosts were rewritten for the core (' + before.replace(/:list/g, ' x') + ').');
       return out;
     } catch (e) {
       dbg('layer 1 failed: ' + (e && e.stack ? e.stack : e));
-      console.error('[hosts-dns] skipped:', e);
+      notifyOnce('layer1', 'hosts conversion failed', String(e && e.message ? e.message : e));
       return config;
     }
   };
@@ -156,17 +179,20 @@
     xhrProto.send = function (body) {
       try {
         var req = this.__cfwReq;
-        if (req && req.method === 'PUT' && /\/configs(\?|$)/.test(req.url) && typeof body === 'string') dbg('layer 2 saw PUT /configs (payload has hosts: ' + /hosts\s*:/.test(body) + ')');
-        if (req && req.method === 'PUT' && /\/configs(\?|$)/.test(req.url) && typeof body === 'string' && /hosts\s*:/.test(body)) {
-          var json = JSON.parse(body);
-          if (json && typeof json.payload === 'string') {
-            var yaml = nodeRequire('yaml');
-            var parsed = yaml.parse(json.payload);
-            var fixed = hostsDns.prepare(parsed);
-            if (fixed !== parsed) {
-              json.payload = yaml.stringify(fixed);
-              body = JSON.stringify(json);
-              dbg('layer 2 (request level) rewrote the payload; layer 1 had not converted it. hosts: ' + describeHosts(parsed) + '  =>  ' + describeHosts(fixed));
+        if (req && req.method === 'PUT' && /\/configs(\?|$)/.test(req.url) && typeof body === 'string') {
+          dbg('layer 2 saw PUT /configs (payload has hosts: ' + /hosts\s*:/.test(body) + ')');
+          if (hostsDns && /hosts\s*:/.test(body)) {
+            var json = JSON.parse(body);
+            if (json && typeof json.payload === 'string') {
+              var yaml = nodeRequire('yaml');
+              var parsed = yaml.parse(json.payload);
+              var fixed = hostsDns.prepare(parsed);
+              if (fixed !== parsed) {
+                json.payload = yaml.stringify(fixed);
+                body = JSON.stringify(json);
+                dbg('layer 2 (request level) rewrote the payload; layer 1 had not converted it. hosts: ' + describeHosts(parsed) + '  =>  ' + describeHosts(fixed));
+                notifyOnce('layer2', 'hosts: converted at request level', 'List-style hosts were rewritten just before sending to the core.');
+              }
             }
           }
         }
