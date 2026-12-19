@@ -3,13 +3,9 @@ mode: rule
 ipv6: false
 log-level: info
 hosts:
-
   dns.google: [8.8.8.8, 8.8.4.4]
-
   +.iopq.net:
-
     - 104.21.34.52
-
     - 172.67.198.141
   doh.pub: 1.12.12.12
   +.chatgpt.com: 192.0.2.0
@@ -60,21 +56,6 @@ tun:
     - any:53
   udp: false
 proxies:
-  - name:
-    server:
-    port: 443
-    client-fingerprint: chrome
-    type: vless
-    uuid:
-    tls: true
-    udp: false
-    skip-cert-verify: false
-    servername:
-    network: ws
-    ws-opts:
-      path: /?ed=2048
-      headers:
-        Host:
 
 proxy-groups:
   - name: 🔰 节点选择
@@ -126,6 +107,7 @@ rule-providers:
     interval: 86400
 rules:
   - IP-CIDR,8.8.8.8/32,🔰 节点选择,no-resolve
+  - IP-CIDR,8.8.4.4/32,🔰 节点选择,no-resolve
   - IP-CIDR,192.0.2.0/32,🔰 节点选择,no-resolve
   - IP-CIDR,1.12.12.12/32,🎯 全球直连,no-resolve
   - IP-CIDR,223.5.5.5/32, 🎯 全球直连,no-resolve

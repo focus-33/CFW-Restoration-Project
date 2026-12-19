@@ -1,8 +1,8 @@
 // Injected at the top of renderer.js by scripts/patch-app-asar.mjs; not part of the original CFW payload.
 //  * window.__cfwRuleProviderUpdate: manual rule-provider update through the local proxy (Providers / Rules pages)
 //  * window.__cfwConvertSubscription: builds the profile from the user's template + the subscription's nodes
-//  * window.__cfwPrepareHosts: called when a profile is applied: multi-IP `hosts` support (see hosts-dns.js) and
-//    "update only after the proxy connection works" for rule sets and Country.mmdb
+//  * window.__cfwPrepareHosts: called when a profile is applied: list-style `hosts` (one IP kept per domain, see
+//    hosts-dns.js) and "update only after the proxy connection works" for rule sets and Country.mmdb
 (function () {
   var nodeRequire = window.require;
   if (typeof nodeRequire !== 'function') return;
@@ -115,12 +115,23 @@
   // ---- subscription -> profile ----------------------------------------------------------------------
   // The user's template (<clash dir>/subscription-template.yaml) is the profile; the subscription is only used
   // as a source of nodes that fit the template. An empty template file switches this off (generic conversion).
+  // MD5 (LF line endings) of earlier default templates: a template file that still equals one of them is replaced by
+  // the current default (the old file is kept as subscription-template.yaml.old). Edited files are never touched.
+  var OLD_TEMPLATE_MD5 = ['7f2035975dbaabb8531f39412331fce8'];
   function loadTemplate(clashPath) {
     var fs = nodeRequire('fs');
     var file = nodeRequire('path').join(clashPath, TEMPLATE_FILE);
     try {
-      if (!fs.existsSync(file)) { fs.mkdirSync(clashPath, { recursive: true }); fs.writeFileSync(file, DEFAULT_TEMPLATE); }
-      return fs.readFileSync(file, 'utf8');
+      if (!fs.existsSync(file)) { fs.mkdirSync(clashPath, { recursive: true }); fs.writeFileSync(file, DEFAULT_TEMPLATE); return DEFAULT_TEMPLATE; }
+      var content = fs.readFileSync(file, 'utf8');
+      var md5 = nodeRequire('crypto').createHash('md5').update(content.replace(/\r\n/g, '\n')).digest('hex');
+      if (OLD_TEMPLATE_MD5.indexOf(md5) >= 0) {
+        fs.writeFileSync(file + '.old', content);
+        fs.writeFileSync(file, DEFAULT_TEMPLATE);
+        dbg('template upgraded to the current default (old file kept as .old)');
+        return DEFAULT_TEMPLATE;
+      }
+      return content;
     } catch (e) {
       return DEFAULT_TEMPLATE;
     }
@@ -156,21 +167,19 @@
     }
   };
 
-  // ---- multi-IP hosts -------------------------------------------------------------------------------
+  // ---- list-style hosts -------------------------------------------------------------------------------
+  // The core keeps one IP per hosts entry and rejects lists, so each list is reduced to one of its IPs (random,
+  // re-chosen every time a profile is applied). See hosts-dns.js.
   var hostsDns = null;
-  var hostsInitError = null;
-  var netModule = null;
-  var dgramModule = null;
-  try { netModule = nodeRequire('net'); } catch (e) { hostsInitError = e; }
-  try { dgramModule = nodeRequire('dgram'); } catch (e) { hostsInitError = e; }
   try {
-    hostsDns = createHostsDns({ dgram: dgramModule, net: netModule || { isIP: function (v) { return /^\d{1,3}(\.\d{1,3}){3}$/.test(v) ? 4 : (/:/.test(v) ? 6 : 0); } }, log: console });
-    hostsDns.start();
+    var netModule = null;
+    try { netModule = nodeRequire('net'); } catch (e) { /* use the fallback below */ }
+    hostsDns = createHostsDns({ net: netModule || { isIP: function (v) { return /^\d{1,3}(\.\d{1,3}){3}$/.test(v) ? 4 : (/:/.test(v) ? 6 : 0); } }, log: console });
   } catch (e) {
-    hostsInitError = e;
+    dbg('hosts support unavailable: ' + (e && e.stack ? e.stack : e));
+    notifyOnce('init', 'hosts list support unavailable', String(e && e.message ? e.message : e));
   }
-  dbg('helper loaded; responder: ' + (hostsDns ? (hostsDns.getPort() || 'starting') : 'unavailable') + (hostsInitError ? '; init error: ' + (hostsInitError.stack || hostsInitError) : ''));
-  if (hostsInitError) notifyOnce('init', 'Multi-IP hosts unavailable', String(hostsInitError.message || hostsInitError));
+  dbg('helper loaded');
 
   // ---- updates only after the proxy connection works ---------------------------------------------------
   // The core would download stale/missing rule sets on its own (directly, before any proxy works). So the

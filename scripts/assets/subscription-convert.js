@@ -229,61 +229,35 @@ function createSubscriptionConverter(deps) {
   }
 
   // ---- Template mode -------------------------------------------------------------------------------
-  // The template is the user's own full config. Only its `proxies:` block (one node used as a pattern) and the
-  // first empty `proxies:` list of a proxy group (the load-balance group) are filled in; everything else,
-  // including comments and formatting, is kept byte for byte.
+  // The template is the user's own full config. Only two places are filled in: the top-level `proxies:` block
+  // (replaced by the subscription's nodes, exactly as they are) and the first empty `proxies:` list of a proxy
+  // group (the load-balance group, which gets the node names). Everything else, including comments and
+  // formatting, is kept byte for byte.
   function q(value) { return JSON.stringify(String(value)); }
-
-  // A subscription node that fits the template's node shape: VLESS over WebSocket with TLS.
-  function toTemplateNode(p) {
-    if (!isObject(p) || lower(p.type) !== 'vless' || !p.name || !p.server || !p.uuid) return null;
-    if (lower(p.network) !== 'ws') return null;
-    if (!(p.tls === true || lower(p.tls) === 'true')) return null;
-    if (p.flow || p['reality-opts'] || (p.encryption && lower(p.encryption) !== 'none')) return null;
-    var ws = isObject(p['ws-opts']) ? p['ws-opts'] : {};
-    if (ws['v2ray-http-upgrade']) return null;
-    var headers = isObject(ws.headers) ? ws.headers : {};
-    var host = headers.Host || headers.host || '';
-    var servername = p.servername || p.sni || host || p.server;
-    return { name: String(p.name), server: String(p.server), port: Number(p.port) || 0, uuid: String(p.uuid), servername: String(servername), host: String(host || servername), path: ws.path ? String(ws.path) : '' };
-  }
-
-  function fillLine(line, node) {
-    var m;
-    if ((m = /^(\s*(?:-\s+)?name:)[ \t]*(?:#.*)?$/.exec(line))) return m[1] + ' ' + q(node.name);
-    if ((m = /^(\s*server:)[ \t]*(?:#.*)?$/.exec(line))) return m[1] + ' ' + q(node.server);
-    if ((m = /^(\s*port:)[ \t]*\d*[ \t]*(?:#.*)?$/.exec(line)) && node.port) return m[1] + ' ' + node.port;
-    if ((m = /^(\s*uuid:)[ \t]*(?:#.*)?$/.exec(line))) return m[1] + ' ' + q(node.uuid);
-    if ((m = /^(\s*servername:)[ \t]*(?:#.*)?$/.exec(line))) return m[1] + ' ' + q(node.servername);
-    if ((m = /^(\s*Host:)[ \t]*(?:#.*)?$/.exec(line))) return m[1] + ' ' + q(node.host);
-    if ((m = /^(\s*path:)[ \t]*\S.*$/.exec(line)) && node.path) return m[1] + ' ' + q(node.path);
-    return line;
-  }
 
   function generateFromTemplate(templateText, nodes) {
     var lines = String(templateText).split(/\r?\n/);
     var start = -1, end = lines.length, i;
     for (i = 0; i < lines.length; i++) { if (/^proxies:[ \t]*(#.*)?$/.test(lines[i])) { start = i; break; } }
-    if (start < 0) throw new Error('template has no top-level "proxies:" block');
+    if (start < 0) throw new Error('template has no top-level "proxies:" key');
     for (i = start + 1; i < lines.length; i++) { if (/^[^\s#]/.test(lines[i])) { end = i; break; } }
-    var block = lines.slice(start + 1, end);
-    while (block.length && !block[block.length - 1].trim()) block.pop();
-    if (!block.some(function (l) { return /^\s*-\s+name:/.test(l); })) throw new Error('template "proxies:" block has no node pattern');
 
     // unique names
     var taken = {};
     nodes.forEach(function (n) {
-      var base = n.name, k = 2;
+      var base = String(n.name), k = 2;
+      n.name = base;
       while (taken[n.name]) n.name = base + ' ' + (k++);
       taken[n.name] = true;
     });
 
     var generated = [];
-    nodes.forEach(function (n) { block.forEach(function (l) { generated.push(fillLine(l, n)); }); });
+    nodes.forEach(function (n) {
+      yaml.stringify([n], { lineWidth: 0 }).replace(/\n$/, '').split('\n').forEach(function (l) { generated.push('  ' + l); });
+    });
     var head = nodes.length ? lines.slice(0, start + 1) : lines.slice(0, start).concat(['proxies: []']);
-    var tail = lines.slice(end);
+    var out = head.concat(generated, nodes.length ? [''] : [], lines.slice(end));
     var tailStart = head.length + generated.length + (nodes.length ? 1 : 0);
-    var out = head.concat(generated, nodes.length ? [''] : [], tail);
 
     // first empty `proxies:` list of a proxy group
     var groups = -1;
@@ -314,15 +288,20 @@ function createSubscriptionConverter(deps) {
       var list = parseUriList(text);
       if (list) {
         proxies = list.proxies;
-        Object.keys(list.dropped).forEach(function (k) { report.skipped += list.dropped[k]; });
+        Object.keys(list.dropped).forEach(function (k) { report.skipped += list.dropped[k]; report.droppedProxyReasons[k] = list.dropped[k]; });
       }
     }
     if (!proxies) return { text: text, changed: false, report: report };
+    // every node the core can run is used as it is (vless, vmess, trojan, ss, ssr, snell, socks5, http, ...)
     var nodes = [];
-    proxies.forEach(function (p) { var n = toTemplateNode(p); if (n) nodes.push(n); else report.skipped++; });
+    proxies.forEach(function (p) {
+      var problem = proxyProblem(p);
+      if (problem) { report.skipped++; report.droppedProxyReasons[problem] = (report.droppedProxyReasons[problem] || 0) + 1; }
+      else nodes.push(p);
+    });
     report.nodes = nodes.length;
     var result = generateFromTemplate(deps.template, nodes);
-    if (!nodes.length) report.note = 'the subscription has no node that fits the template (vless + ws + tls); the load-balance group only contains DIRECT';
+    if (!nodes.length) report.note = 'the subscription has no node this core can run; the load-balance group only contains DIRECT';
     if (!result.groupFilled) report.note = (report.note ? report.note + '; ' : '') + 'no empty "proxies:" list was found in the template, so the nodes are not listed in a group';
     return { text: result.text, changed: true, report: report };
   }
@@ -521,7 +500,7 @@ function createSubscriptionConverter(deps) {
   function summary(report) {
     if (report.source === 'template') {
       var s = report.nodes + ' node(s) written into the template';
-      if (report.skipped) s += ', ' + report.skipped + ' skipped (not vless + ws + tls)';
+      if (report.skipped) s += ', ' + report.skipped + ' skipped (protocol or option the core cannot run)';
       if (report.note) s += '; ' + report.note;
       return s;
     }
@@ -536,5 +515,5 @@ function createSubscriptionConverter(deps) {
     return bits.join('; ');
   }
 
-  return { convert: convert, convertRuleText: convertRuleText, summary: summary, parseUriList: parseUriList, generateFromTemplate: generateFromTemplate, toTemplateNode: toTemplateNode };
+  return { convert: convert, convertRuleText: convertRuleText, summary: summary, parseUriList: parseUriList, generateFromTemplate: generateFromTemplate };
 }
