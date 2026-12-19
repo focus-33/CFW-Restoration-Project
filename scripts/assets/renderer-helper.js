@@ -115,11 +115,12 @@
   var hostsDns = createHostsDns({ dgram: nodeRequire('dgram'), net: nodeRequire('net'), log: console });
   hostsDns.start();
 
-  // Diagnostics: only written when a list-style `hosts` value is seen. File: %TEMP%\cfw-hosts-debug.log
+  // Diagnostics: one line per event (helper load, profile apply, PUT /configs). File: %TEMP%\cfw-hosts-debug.log
   var debugFile = nodeRequire('path').join(nodeRequire('os').tmpdir(), 'cfw-hosts-debug.log');
   function dbg(message) {
     try { nodeRequire('fs').appendFileSync(debugFile, new Date().toISOString() + ' ' + message + '\n'); } catch (e) { /* ignore */ }
   }
+  dbg('helper loaded (hosts-dns responder port: ' + (hostsDns.getPort() || 'starting') + ')');
   function describeHosts(config) {
     try {
       var h = config && config.hosts;
@@ -133,7 +134,7 @@
     try {
       var before = describeHosts(config);
       var out = hostsDns.prepare(config);
-      if (/list/.test(before)) dbg('layer 1 (apply profile): ' + before + '  =>  ' + describeHosts(out));
+      dbg('layer 1 called: ' + before + (/list/.test(before) ? '  =>  ' + describeHosts(out) : ''));
       return out;
     } catch (e) {
       dbg('layer 1 failed: ' + (e && e.stack ? e.stack : e));
@@ -155,6 +156,7 @@
     xhrProto.send = function (body) {
       try {
         var req = this.__cfwReq;
+        if (req && req.method === 'PUT' && /\/configs(\?|$)/.test(req.url) && typeof body === 'string') dbg('layer 2 saw PUT /configs (payload has hosts: ' + /hosts\s*:/.test(body) + ')');
         if (req && req.method === 'PUT' && /\/configs(\?|$)/.test(req.url) && typeof body === 'string' && /hosts\s*:/.test(body)) {
           var json = JSON.parse(body);
           if (json && typeof json.payload === 'string') {
