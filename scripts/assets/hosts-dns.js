@@ -12,6 +12,7 @@ function createHostsDns(deps) {
   var table = []; // [{ pattern, ips }]
 
   function isObject(v) { return v && typeof v === 'object' && !Array.isArray(v); }
+  function isList(v) { return Array.isArray(v) || (v && typeof v === 'object' && typeof v.length === 'number' && typeof v !== 'string'); }
   function lower(v) { return String(v === undefined || v === null ? '' : v).toLowerCase(); }
   function normalizeDomain(d) { return lower(d).trim().replace(/\.$/, ''); }
 
@@ -141,9 +142,9 @@ function createHostsDns(deps) {
     var single = {}, multi = [], changed = false;
     Object.keys(config.hosts).forEach(function (domain) {
       var value = config.hosts[domain];
-      if (!Array.isArray(value)) { single[domain] = value; return; }
+      if (!isList(value)) { single[domain] = value; return; }
       changed = true;
-      var ips = uniqueIps(value);
+      var ips = uniqueIps(Array.prototype.slice.call(value));
       if (ips.length === 1) single[domain] = ips[0];
       else if (ips.length > 1) multi.push({ domain: domain, ips: ips });
     });

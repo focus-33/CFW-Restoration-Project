@@ -114,12 +114,66 @@
   // Multi-IP hosts: the responder starts with the app; the config is rewritten right before it is sent to the core.
   var hostsDns = createHostsDns({ dgram: nodeRequire('dgram'), net: nodeRequire('net'), log: console });
   hostsDns.start();
+
+  // Diagnostics: only written when a list-style `hosts` value is seen. File: %TEMP%\cfw-hosts-debug.log
+  var debugFile = nodeRequire('path').join(nodeRequire('os').tmpdir(), 'cfw-hosts-debug.log');
+  function dbg(message) {
+    try { nodeRequire('fs').appendFileSync(debugFile, new Date().toISOString() + ' ' + message + '\n'); } catch (e) { /* ignore */ }
+  }
+  function describeHosts(config) {
+    try {
+      var h = config && config.hosts;
+      if (!h || typeof h !== 'object') return 'no hosts';
+      return Object.keys(h).map(function (k) { return k + ':' + (Array.isArray(h[k]) ? 'list' + h[k].length : typeof h[k]); }).join(', ');
+    } catch (e) { return 'describe failed'; }
+  }
+
+  // Layer 1: called from the patched "apply profile" code.
   window.__cfwPrepareHosts = function (config) {
     try {
-      return hostsDns.prepare(config);
+      var before = describeHosts(config);
+      var out = hostsDns.prepare(config);
+      if (/list/.test(before)) dbg('layer 1 (apply profile): ' + before + '  =>  ' + describeHosts(out));
+      return out;
     } catch (e) {
+      dbg('layer 1 failed: ' + (e && e.stack ? e.stack : e));
       console.error('[hosts-dns] skipped:', e);
       return config;
     }
   };
+
+  // Layer 2: independent of the patched call site. Any PUT /configs carrying a `payload` that still has
+  // list-style hosts is rewritten at the XMLHttpRequest level, right before it is sent to the core.
+  try {
+    var xhrProto = XMLHttpRequest.prototype;
+    var xhrOpen = xhrProto.open;
+    var xhrSend = xhrProto.send;
+    xhrProto.open = function (method, url) {
+      this.__cfwReq = { method: String(method).toUpperCase(), url: String(url) };
+      return xhrOpen.apply(this, arguments);
+    };
+    xhrProto.send = function (body) {
+      try {
+        var req = this.__cfwReq;
+        if (req && req.method === 'PUT' && /\/configs(\?|$)/.test(req.url) && typeof body === 'string' && /hosts\s*:/.test(body)) {
+          var json = JSON.parse(body);
+          if (json && typeof json.payload === 'string') {
+            var yaml = nodeRequire('yaml');
+            var parsed = yaml.parse(json.payload);
+            var fixed = hostsDns.prepare(parsed);
+            if (fixed !== parsed) {
+              json.payload = yaml.stringify(fixed);
+              body = JSON.stringify(json);
+              dbg('layer 2 (request level) rewrote the payload; layer 1 had not converted it. hosts: ' + describeHosts(parsed) + '  =>  ' + describeHosts(fixed));
+            }
+          }
+        }
+      } catch (e) {
+        dbg('layer 2 failed: ' + (e && e.stack ? e.stack : e));
+      }
+      return xhrSend.call(this, body);
+    };
+  } catch (e) {
+    dbg('layer 2 not installed: ' + (e && e.message ? e.message : e));
+  }
 })();
