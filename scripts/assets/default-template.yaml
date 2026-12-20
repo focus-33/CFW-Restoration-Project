@@ -3,11 +3,9 @@ mode: rule
 ipv6: false
 log-level: info
 hosts:
-  dns.google: [8.8.8.8, 8.8.4.4]
-  +.iopq.net:
-    - 104.21.34.52
-    - 172.67.198.141
   doh.pub: 1.12.12.12
+  dns.google: 8.8.8.8
+  +.iopq.net: 203.0.113.0
   +.chatgpt.com: 192.0.2.0
   dns.alidns.com: 223.5.5.5
   dns.twnic.tw: 101.101.101.101
@@ -107,16 +105,12 @@ rule-providers:
     interval: 86400
 rules:
   - IP-CIDR,8.8.8.8/32,🔰 节点选择,no-resolve
-  - IP-CIDR,8.8.4.4/32,🔰 节点选择,no-resolve
   - IP-CIDR,192.0.2.0/32,🔰 节点选择,no-resolve
   - IP-CIDR,1.12.12.12/32,🎯 全球直连,no-resolve
   - IP-CIDR,223.5.5.5/32, 🎯 全球直连,no-resolve
+  - IP-CIDR,104.18.33.45/32,🔰 节点选择,no-resolv
   - IP-CIDR,203.0.113.0/32,🔰 节点选择,no-resolve
-  - IP-CIDR,104.21.34.52/32,🔰 节点选择,no-resolve
   - IP-CIDR,198.51.100.0/32,🔰 节点选择,no-resolve
-  - IP-CIDR,119.29.29.29/32,🎯 全球直连,no-resolve
-  - IP-CIDR,104.18.33.45/32,🔰 节点选择,no-resolve
-  - IP-CIDR,172.67.198.141/32,🔰 节点选择,no-resolve
   - IP-CIDR,52.231.114.183/32,🎯 全球直连,no-resolve
   - IP-CIDR,101.101.101.101/32,🔰 节点选择,no-resolve
 # 广告拦截

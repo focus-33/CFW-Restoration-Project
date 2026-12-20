@@ -1,8 +1,8 @@
 // Injected at the top of renderer.js by scripts/patch-app-asar.mjs; not part of the original CFW payload.
 //  * window.__cfwRuleProviderUpdate: manual rule-provider update through the local proxy (Providers / Rules pages)
 //  * window.__cfwConvertSubscription: builds the profile from the user's template + the subscription's nodes
-//  * window.__cfwPrepareHosts: called when a profile is applied: list-style `hosts` (one IP kept per domain, see
-//    hosts-dns.js) and "update only after the proxy connection works" for rule sets and Country.mmdb
+//  * window.__cfwOnApplyProfile: called when a profile is applied: "update only after the proxy connection works"
+//    for rule sets and Country.mmdb
 (function () {
   var nodeRequire = window.require;
   if (typeof nodeRequire !== 'function') return;
@@ -11,8 +11,6 @@
   /*__PROXY_DOWNLOAD__*/
 
   /*__SUBSCRIPTION_CONVERT__*/
-
-  /*__HOSTS_DNS__*/
 
   // Default content of <clash dir>/subscription-template.yaml (created on first use; edit that file afterwards).
   var DEFAULT_TEMPLATE = '';
@@ -28,18 +26,10 @@
     try { if (typeof Notification === 'function') new Notification(title, { body: body }); } catch (e) { /* ignore */ }
   }
   var debugFile = null;
-  try { debugFile = nodeRequire('path').join(nodeRequire('os').tmpdir(), 'cfw-hosts-debug.log'); } catch (e) { /* ignore */ }
+  try { debugFile = nodeRequire('path').join(nodeRequire('os').tmpdir(), 'cfw-debug.log'); } catch (e) { /* ignore */ }
   function dbg(message) {
     try { if (debugFile) nodeRequire('fs').appendFileSync(debugFile, new Date().toISOString() + ' ' + message + '\n'); } catch (e) { /* ignore */ }
   }
-  function describeHosts(config) {
-    try {
-      var h = config && config.hosts;
-      if (!h || typeof h !== 'object') return 'no hosts';
-      return Object.keys(h).map(function (k) { return k + ':' + (Array.isArray(h[k]) ? 'list' + h[k].length : typeof h[k]); }).join(', ');
-    } catch (e) { return 'describe failed'; }
-  }
-
   // Proxy: the local mixed port of the running core (so traffic follows the user's rules).
   async function localProxy(client) {
     try {
@@ -117,7 +107,7 @@
   // as a source of nodes that fit the template. An empty template file switches this off (generic conversion).
   // MD5 (LF line endings) of earlier default templates: a template file that still equals one of them is replaced by
   // the current default (the old file is kept as subscription-template.yaml.old). Edited files are never touched.
-  var OLD_TEMPLATE_MD5 = ['7f2035975dbaabb8531f39412331fce8'];
+  var OLD_TEMPLATE_MD5 = ['7f2035975dbaabb8531f39412331fce8', '49044af173f95ff4ea574aa96c03e788', '7ff4e1df0398220ef50c81bf1a3421c2'];
   function loadTemplate(clashPath) {
     var fs = nodeRequire('fs');
     var file = nodeRequire('path').join(clashPath, TEMPLATE_FILE);
@@ -166,20 +156,6 @@
       return text;
     }
   };
-
-  // ---- list-style hosts -------------------------------------------------------------------------------
-  // The core keeps one IP per hosts entry and rejects lists, so each list is reduced to one of its IPs (random,
-  // re-chosen every time a profile is applied). See hosts-dns.js.
-  var hostsDns = null;
-  try {
-    var netModule = null;
-    try { netModule = nodeRequire('net'); } catch (e) { /* use the fallback below */ }
-    hostsDns = createHostsDns({ net: netModule || { isIP: function (v) { return /^\d{1,3}(\.\d{1,3}){3}$/.test(v) ? 4 : (/:/.test(v) ? 6 : 0); } }, log: console });
-  } catch (e) {
-    dbg('hosts support unavailable: ' + (e && e.stack ? e.stack : e));
-    notifyOnce('init', 'hosts list support unavailable', String(e && e.message ? e.message : e));
-  }
-  dbg('helper loaded');
 
   // ---- updates only after the proxy connection works ---------------------------------------------------
   // The core would download stale/missing rule sets on its own (directly, before any proxy works). So the
@@ -301,58 +277,15 @@
   }
 
   // Called from the patched "apply profile" code with the config about to be sent to the core, and the App.
-  window.__cfwPrepareHosts = function (config, app) {
+  window.__cfwOnApplyProfile = function (config, app) {
     var out = config;
     try {
-      var before = describeHosts(config);
-      out = hostsDns ? hostsDns.prepare(config) : config;
-      dbg('apply profile: ' + before + (/list/.test(before) ? '  =>  ' + describeHosts(out) : ''));
-    } catch (e) {
-      dbg('hosts conversion failed: ' + (e && e.stack ? e.stack : e));
-      notifyOnce('hosts', 'hosts conversion failed', String(e && e.message ? e.message : e));
-      out = config;
-    }
-    try {
-      out = guardProviders(out, app);
+      out = guardProviders(config, app);
       if (app) startConnectionWatcher(app);
     } catch (e) {
       dbg('provider guard failed: ' + (e && e.stack ? e.stack : e));
+      out = config;
     }
     return out;
   };
-
-  // Layer 2: independent of the patched call site. Any PUT /configs carrying a `payload` that still has
-  // list-style hosts is rewritten at the XMLHttpRequest level, right before it is sent to the core.
-  try {
-    var xhrProto = XMLHttpRequest.prototype;
-    var xhrOpen = xhrProto.open;
-    var xhrSend = xhrProto.send;
-    xhrProto.open = function (method, url) {
-      this.__cfwReq = { method: String(method).toUpperCase(), url: String(url) };
-      return xhrOpen.apply(this, arguments);
-    };
-    xhrProto.send = function (body) {
-      try {
-        var req = this.__cfwReq;
-        if (req && req.method === 'PUT' && /\/configs(\?|$)/.test(req.url) && typeof body === 'string' && hostsDns && /hosts\s*:/.test(body)) {
-          var json = JSON.parse(body);
-          if (json && typeof json.payload === 'string') {
-            var yaml = nodeRequire('yaml');
-            var parsed = yaml.parse(json.payload);
-            var fixed = hostsDns.prepare(parsed);
-            if (fixed !== parsed) {
-              json.payload = yaml.stringify(fixed);
-              body = JSON.stringify(json);
-              dbg('request level rewrote the payload; hosts: ' + describeHosts(parsed) + '  =>  ' + describeHosts(fixed));
-            }
-          }
-        }
-      } catch (e) {
-        dbg('request level conversion failed: ' + (e && e.stack ? e.stack : e));
-      }
-      return xhrSend.call(this, body);
-    };
-  } catch (e) {
-    dbg('request level conversion not installed: ' + (e && e.message ? e.message : e));
-  }
 })();
