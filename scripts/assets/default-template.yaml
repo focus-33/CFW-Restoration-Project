@@ -108,8 +108,8 @@ rules:
   - IP-CIDR,192.0.2.0/32,🔰 节点选择,no-resolve
   - IP-CIDR,1.12.12.12/32,🎯 全球直连,no-resolve
   - IP-CIDR,223.5.5.5/32, 🎯 全球直连,no-resolve
-  - IP-CIDR,104.18.33.45/32,🔰 节点选择,no-resolv
   - IP-CIDR,203.0.113.0/32,🔰 节点选择,no-resolve
+  - IP-CIDR,104.18.33.45/32,🔰 节点选择,no-resolve
   - IP-CIDR,198.51.100.0/32,🔰 节点选择,no-resolve
   - IP-CIDR,52.231.114.183/32,🎯 全球直连,no-resolve
   - IP-CIDR,101.101.101.101/32,🔰 节点选择,no-resolve
