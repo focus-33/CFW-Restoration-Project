@@ -52,7 +52,6 @@ tun:
   auto-detect-interface: true
   dns-hijack:
     - any:53
-  udp: false
 proxies:
 proxy-groups:
   - name: 🔰 节点选择
