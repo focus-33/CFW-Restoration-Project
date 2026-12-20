@@ -54,7 +54,6 @@ tun:
     - any:53
   udp: false
 proxies:
-
 proxy-groups:
   - name: 🔰 节点选择
     type: select
@@ -67,23 +66,19 @@ proxy-groups:
     interval: 3600
     strategy: round-robin
     proxies:
-
   - name: 🎯 全球直连
     type: select
     proxies:
       - DIRECT
-
   - name: 🛑 全球拦截
     type: select
     proxies:
       - REJECT
-
   - name: 🐟 漏网之鱼
     type: select
     proxies:
       - ⚖️ 负载均衡
       - DIRECT
-
 rule-providers:
   reject:
     type: http
