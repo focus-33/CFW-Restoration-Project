@@ -78,7 +78,6 @@ proxy-groups:
     proxies:
       - ♻️ 自动选择
       - DIRECT
-
 rule-providers:
   reject:
     type: http
