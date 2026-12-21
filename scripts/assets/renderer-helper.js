@@ -107,7 +107,8 @@
   // as a source of nodes that fit the template. An empty template file switches this off (generic conversion).
   // MD5 (LF line endings) of earlier default templates: a template file that still equals one of them is replaced by
   // the current default (the old file is kept as subscription-template.yaml.old). Edited files are never touched.
-  var OLD_TEMPLATE_MD5 = ['7f2035975dbaabb8531f39412331fce8', '49044af173f95ff4ea574aa96c03e788', '7ff4e1df0398220ef50c81bf1a3421c2'];
+  var OLD_TEMPLATE_MD5 = ['7f2035975dbaabb8531f39412331fce8', '49044af173f95ff4ea574aa96c03e788', '7ff4e1df0398220ef50c81bf1a3421c2',
+    '8ee8db77d0fa6b18c6a8697344e4015f', 'ebee9ce3a80e5c314be7d8a26be2470f'];
   function loadTemplate(clashPath) {
     var fs = nodeRequire('fs');
     var file = nodeRequire('path').join(clashPath, TEMPLATE_FILE);

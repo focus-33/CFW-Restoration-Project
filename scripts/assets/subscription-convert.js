@@ -229,11 +229,48 @@ function createSubscriptionConverter(deps) {
   }
 
   // ---- Template mode -------------------------------------------------------------------------------
-  // The template is the user's own full config. Only two places are filled in: the top-level `proxies:` block
-  // (replaced by the subscription's nodes, exactly as they are) and the first empty `proxies:` list of a proxy
-  // group (the load-balance group, which gets the node names). Everything else, including comments and
-  // formatting, is kept byte for byte.
+  // The template is the user's own full config. Only these places are filled in:
+  //   * the top-level `proxies:` block, replaced by the subscription's nodes exactly as they are;
+  //   * the first proxy group whose `proxies:` list is empty (the url-test group): it gets all node names;
+  //   * the group named MAIN_GROUP (the main select group): the node names are appended after its own items.
+  // Everything else, including comments and formatting, is kept byte for byte. No blank line is left inside or
+  // directly after the generated lists.
+  var MAIN_GROUP = '🔰 节点选择';
   function q(value) { return JSON.stringify(String(value)); }
+
+  // Inserts `items` after line `at` and removes the blank lines that directly follow the inserted block.
+  function insertLines(out, at, items) {
+    Array.prototype.splice.apply(out, [at + 1, 0].concat(items));
+    var next = at + 1 + items.length;
+    while (next < out.length && !out[next].trim()) out.splice(next, 1);
+  }
+
+  // Index of the line `<indent>proxies:` that belongs to the group called `name`, plus the index of its last list item.
+  function findGroupList(out, name, from) {
+    var header = null;
+    for (var i = from; i < out.length; i++) {
+      var m = /^(\s*)-\s+name:\s*(.*?)\s*(#.*)?$/.exec(out[i]);
+      if (!m) continue;
+      var value = m[2].replace(/^(['"])(.*)\1$/, '$2');
+      if (value !== name) continue;
+      header = { indent: m[1].length, line: i };
+      break;
+    }
+    if (!header) return null;
+    for (var j = header.line + 1; j < out.length; j++) {
+      if (new RegExp('^\\s{0,' + header.indent + '}(-\\s|\\S)').test(out[j]) && !/^\s*#/.test(out[j])) break; // next group / next top-level key
+      var pm = /^(\s+)proxies:[ \t]*(#.*)?$/.exec(out[j]);
+      if (!pm) continue;
+      var last = j, itemIndent = null;
+      for (var k = j + 1; k < out.length; k++) {
+        if (!out[k].trim()) continue;
+        var im = /^(\s*)-\s/.exec(out[k]);
+        if (im && im[1].length > pm[1].length) { last = k; if (itemIndent === null) itemIndent = im[1]; } else break;
+      }
+      return { headerLine: j, lastItem: last, itemIndent: itemIndent === null ? pm[1] + '  ' : itemIndent };
+    }
+    return null;
+  }
 
   function generateFromTemplate(templateText, nodes) {
     var lines = String(templateText).split(/\r?\n/);
@@ -256,25 +293,35 @@ function createSubscriptionConverter(deps) {
       yaml.stringify([n], { lineWidth: 0 }).replace(/\n$/, '').split('\n').forEach(function (l) { generated.push('  ' + l); });
     });
     var head = nodes.length ? lines.slice(0, start + 1) : lines.slice(0, start).concat(['proxies: []']);
-    var out = head.concat(generated, nodes.length ? [''] : [], lines.slice(end));
-    var tailStart = head.length + generated.length + (nodes.length ? 1 : 0);
+    var out = head.concat(generated, lines.slice(end));
+    var tailStart = head.length + generated.length;
 
-    // first empty `proxies:` list of a proxy group
+    var names = nodes.map(function (n) { return n.name; });
     var groups = -1;
     for (i = tailStart; i < out.length; i++) { if (/^proxy-groups:/.test(out[i])) { groups = i; break; } }
-    var inserted = false;
-    for (i = groups < 0 ? tailStart : groups; i < out.length && !inserted; i++) {
+    var scanFrom = groups < 0 ? tailStart : groups;
+
+    // 1) first group with an empty `proxies:` list
+    var filledEmpty = false;
+    for (i = scanFrom; i < out.length && !filledEmpty; i++) {
       var m = /^(\s+)proxies:[ \t]*(#.*)?$/.exec(out[i]);
       if (!m) continue;
       var j = i + 1;
       while (j < out.length && !out[j].trim()) j++;
       var next = j < out.length ? /^(\s*)-\s/.exec(out[j]) : null;
       if (next && next[1].length > m[1].length) continue; // already has items
-      var names = nodes.length ? nodes.map(function (n) { return m[1] + '  - ' + q(n.name); }) : [m[1] + '  - DIRECT'];
-      Array.prototype.splice.apply(out, [i + 1, 0].concat(names));
-      inserted = true;
+      insertLines(out, i, names.length ? names.map(function (n) { return m[1] + '  - ' + q(n); }) : [m[1] + '  - DIRECT']);
+      filledEmpty = true;
     }
-    return { text: out.join('\n'), groupFilled: inserted };
+
+    // 2) the main select group: node names after its own items
+    var filledMain = false;
+    var main = findGroupList(out, MAIN_GROUP, scanFrom);
+    if (main && names.length) {
+      insertLines(out, main.lastItem, names.map(function (n) { return main.itemIndent + '- ' + q(n); }));
+      filledMain = true;
+    }
+    return { text: out.join('\n'), groupFilled: filledEmpty, mainFilled: filledMain || !main };
   }
 
   async function convertWithTemplate(text) {
@@ -301,8 +348,9 @@ function createSubscriptionConverter(deps) {
     });
     report.nodes = nodes.length;
     var result = generateFromTemplate(deps.template, nodes);
-    if (!nodes.length) report.note = 'the subscription has no node this core can run; the load-balance group only contains DIRECT';
+    if (!nodes.length) report.note = 'the subscription has no node this core can run; the group with the empty "proxies:" list only contains DIRECT';
     if (!result.groupFilled) report.note = (report.note ? report.note + '; ' : '') + 'no empty "proxies:" list was found in the template, so the nodes are not listed in a group';
+    if (!result.mainFilled) report.note = (report.note ? report.note + '; ' : '') + 'the nodes could not be added to the group "' + MAIN_GROUP + '"';
     return { text: result.text, changed: true, report: report };
   }
 
