@@ -106,6 +106,9 @@ rules:
   - IP-CIDR,198.51.100.0/32,🔰 节点选择,no-resolve
   - IP-CIDR,52.231.114.183/32,🎯 全球直连,no-resolve
   - IP-CIDR,101.101.101.101/32,🔰 节点选择,no-resolve
+# 新添加的域名
+  - DOMAIN,www.gstatic.com,🎯 全球直连  # 谷歌静态分发 图片
+  - DOMAIN,fonts.gstatic.com,🎯 全球直连  # 谷歌静态分发 字体
 # 广告拦截
   - RULE-SET,reject,🛑 全球拦截
   - DOMAIN,cmp.inmobi.com,🛑 全球拦截
@@ -120,7 +123,7 @@ rules:
   - DOMAIN,update.googleapis.com,🛑 全球拦截
   - DOMAIN,localhost.ptlogin2.qq.com,🛑 全球拦截
   - DOMAIN-SUFFIX,busuanzi.icodeq.com,🛑 全球拦截
-# 需要直连的域名
+# 直连的域名
   - DOMAIN,code.icoa.vip,🎯 全球直连
   - DOMAIN-SUFFIX,linux.do,🎯 全球直连
   - DOMAIN-SUFFIX,soso.com,🎯 全球直连
@@ -145,10 +148,7 @@ rules:
   # 藏宝湾
   - DOMAIN,imgs.freeimg.cn,🎯 全球直连
   - DOMAIN-SUFFIX,laowb.com,🎯 全球直连
-# 新添加的域名
-  - DOMAIN,www.gstatic.com,🎯 全球直连  # 谷歌静态分发 图片
-  - DOMAIN,fonts.gstatic.com,🎯 全球直连  # 谷歌静态分发 字体
-# 需要代理域名
+# 代理域名
   - DOMAIN,i.ytimg.com,🔰 节点选择
   - DOMAIN,dns.icoa.cn,🔰 节点选择
   - DOMAIN-SUFFIX,x.com,🔰 节点选择
@@ -171,7 +171,7 @@ rules:
   - DOMAIN-SUFFIX,googleapis.com,🔰 节点选择
   - DOMAIN-KEYWORD,cloudflare.com,🔰 节点选择
   - DOMAIN-SUFFIX,googlevideo.com,🔰 节点选择
-# 下面是标准定义
+# 标准定义
   - RULE-SET,proxy,🔰 节点选择
   - RULE-SET,direct,🎯 全球直连
   - MATCH,🐟 漏网之鱼

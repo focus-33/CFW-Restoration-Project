@@ -236,6 +236,7 @@ function createSubscriptionConverter(deps) {
   // Everything else, including comments and formatting, is kept byte for byte. No blank line is left inside or
   // directly after the generated lists.
   var MAIN_GROUP = '🔰 节点选择';
+  var FALLBACK_GROUP = '🐟 漏网之鱼';
   function q(value) { return JSON.stringify(String(value)); }
 
   // Inserts `items` after line `at` and removes the blank lines that directly follow the inserted block.
@@ -321,8 +322,21 @@ function createSubscriptionConverter(deps) {
       insertLines(out, main.lastItem, names.map(function (n) { return main.itemIndent + '- ' + q(n); }));
       filledMain = true;
     }
-    return { text: out.join('\n'), groupFilled: filledEmpty, mainFilled: filledMain || !main };
-  }
+
+    // 3) the fallback group: node names after DIRECT
+    var filledFallback = false;
+    var fallback = findGroupList(out, FALLBACK_GROUP, scanFrom);
+    if (fallback && names.length) {
+      insertLines(out, fallback.lastItem, names.map(function (n) { return fallback.itemIndent + '- ' + q(n); }));
+      filledFallback = true;
+    }
+
+    return {
+      text: out.join('\n'),
+      groupFilled: filledEmpty,
+      mainFilled: filledMain || !main,
+      fallbackFilled: filledFallback || !fallback
+    };
 
   async function convertWithTemplate(text) {
     var report = { source: 'template', nodes: 0, skipped: 0, note: '', droppedProxies: [], droppedProxyReasons: {}, droppedRules: 0, droppedGroups: [], convertedProviders: [], droppedProviders: [] };
