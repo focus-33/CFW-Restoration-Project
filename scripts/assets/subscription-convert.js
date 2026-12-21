@@ -337,6 +337,7 @@ function createSubscriptionConverter(deps) {
       mainFilled: filledMain || !main,
       fallbackFilled: filledFallback || !fallback
     };
+  }
 
   async function convertWithTemplate(text) {
     var report = { source: 'template', nodes: 0, skipped: 0, note: '', droppedProxies: [], droppedProxyReasons: {}, droppedRules: 0, droppedGroups: [], convertedProviders: [], droppedProviders: [] };
